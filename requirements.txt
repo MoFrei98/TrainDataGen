@@ -15,3 +15,6 @@ peft>=0.13
 # (postprocess_tiles.py, curate_tiles.py, organize_dataset.py)
 Pillow>=10.0
 numpy>=1.26
+
+# Notebook (workflow.ipynb) - für den Browser zusätzlich: pip install jupyterlab
+ipykernel>=6.29

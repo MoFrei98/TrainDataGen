@@ -32,6 +32,25 @@ organize_dataset.py      ->  gan_dataset/<klasse>/*.png         (32x32, für das
 | `postprocess_tiles.py` | BOX-Downsample, gemeinsame Palette, Nearest-Downscale | nein |
 | `curate_tiles.py` | Contact-Sheets erzeugen und Rejects in allen Auflösungen aussortieren | nein |
 | `organize_dataset.py` | Zielstrukturen für GAN und LoRA bauen | nein |
+| `workflow.ipynb` | alle Schritte und Parameter an einem Ort (siehe unten) | nur Abschnitt 2 |
+
+## Notebook
+
+[`workflow.ipynb`](workflow.ipynb) bildet den ganzen Ablauf ab und ist der bequemste Weg. Alle
+Parameter (Modelle, Prompts, Seeds, Auflösungen, Palette, Captions) stehen in einer Zelle am Anfang.
+Das Notebook ruft die Funktionen der Skripte auf und ergänzt:
+
+- **Probelauf** mit wenigen Bildern pro Klasse, Vorschau roh/128/32 und Schätzung der Laufzeit,
+- **Protokoll** jedes vollen Laufs (`dataset_raw/generation_params_<Zeit>.json`) mit allen
+  Parametern, Seed-Bereichen, Paketversionen und Git-Commit,
+- **Fortsetzen** nach Abbruch: vollständige Klassen werden übersprungen,
+- **Palette** als Farbfeld und als Hex-Liste (`shared_palette.json`),
+- **Schutz vor doppeltem Aussortieren**: Rejects werden nur angewendet, solange die Ordner zum
+  Contact-Sheet passen, die aussortierten Dateien landen in `rejects_applied_<Zeit>.json`,
+- **Übersicht** der Bildzahlen pro Klasse und Stufe.
+
+Das Notebook im Projektordner öffnen (PyCharm, VS Code oder `jupyter lab`), damit die Skripte
+importiert werden können.
 
 ## Installation
 
@@ -179,8 +198,10 @@ inzwischen anders entschieden:
 | Captions | Klassenbeschreibung + Stil-Suffix | fester Stil-Token + Klassenwort, z.B. „pixeltile, forest“ |
 | Klassengröße | 220 Rohbilder, minus Ausschuss | 600 Training + 200 Validierung je Klasse |
 
-Soll die Pipeline für die Hauptläufe oder als zusätzliche Datenquelle (Plan C) dienen, sind
-`CLASSES`, `FINAL_SIZE`, `INTERMEDIATE_SIZE` und `CLASS_DESCRIPTIONS` entsprechend anzupassen.
+Klassen, Prompts, Größen und Captions lassen sich im Notebook (Abschnitt 0) umstellen, ohne die
+Skripte zu ändern. Die Wabenmaske gibt es in dieser Pipeline noch nicht. Welche Rolle die
+SDXL-Daten neben den Composer-Sprites spielen, ist offen (siehe Forschungsdesign, Nachtrag vom
+05.11.2026).
 
 ## Lizenzen
 

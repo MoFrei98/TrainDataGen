@@ -14,14 +14,17 @@ models/
 *.safetensors
 *.ckpt
 
-# Erzeugte Daten und Zwischenstufen
-dataset_raw/
-dataset_128/
-dataset_32/
+# Notebook
+.ipynb_checkpoints/
+
+# Erzeugte Daten und Zwischenstufen (dataset_* deckt auch andere Größen wie dataset_64 ab)
+dataset_*/
+preview/
 contact_sheets/
 gan_dataset/
 lora_dataset/
 shared_palette_preview.png
+shared_palette.json
 
 # OS
 Thumbs.db
