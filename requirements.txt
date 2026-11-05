@@ -1,0 +1,17 @@
+# PyTorch zuerst separat mit CUDA-Build installieren (siehe README), z.B.:
+#   pip install torch --index-url https://download.pytorch.org/whl/cu130
+# Die RTX 5070 Ti (Blackwell) braucht einen Build mit CUDA 12.8 oder neuer.
+# Ohne diesen Schritt holt pip die CPU-Version von PyPI.
+torch>=2.7
+
+# Generierung (generate_tiles.py)
+diffusers>=0.31
+transformers>=4.44
+accelerate>=0.33
+safetensors>=0.4
+peft>=0.13
+
+# Nachbearbeitung, Kuratierung, Datensatzaufbau
+# (postprocess_tiles.py, curate_tiles.py, organize_dataset.py)
+Pillow>=10.0
+numpy>=1.26

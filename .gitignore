@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# IDEs
+.idea/
+.vscode/
+
+# Modelle (mehrere GB, manuell von Civitai laden, siehe README)
+models/
+*.safetensors
+*.ckpt
+
+# Erzeugte Daten und Zwischenstufen
+dataset_raw/
+dataset_128/
+dataset_32/
+contact_sheets/
+gan_dataset/
+lora_dataset/
+shared_palette_preview.png
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
