@@ -381,6 +381,31 @@ Vor der Massenproduktion nur 3 Bilder pro Klasse erzeugen und ansehen.
   Mischschutz den neuen Lauf blockiert.
 - Geprüft: Der PC geht im Netzbetrieb nie in den Ruhezustand, auf F: sind 1,3 TB frei.
 
+### `full_run.py`: voller Lauf als pausierbares Skript
+
+- **Anlass:** 8,5 Stunden am Stück im Notebook sind unpraktisch. Der Nutzer will pausieren und
+  später weitermachen können.
+- **Einstellungen aus dem Notebook:** Das Skript führt die Parameterzelle von `workflow.ipynb` aus und
+  nimmt genau die Werte, die im Probelauf getestet wurden. So gibt es keine zweite Stelle, an der
+  Prompts oder Werte gepflegt werden müssen. Seed-Bereiche wie im Notebook.
+- **Fortsetzen pro Bild** statt pro Klasse: Jedes vorhandene Bild (auch in `_rejected/`) wird
+  übersprungen. Gespeichert wird erst als `.png.part` und dann umbenannt, ein Abbruch hinterlässt
+  also nie ein halbes PNG.
+- **Pausieren** über eine Datei `PAUSE` im Datenordner (Modell bleibt geladen), **Beenden** mit
+  Strg+C. Jeder Start schreibt ein eigenes Protokoll mit Status (läuft, pausiert, abgebrochen,
+  fertig) und je Klasse: schon da, neu erzeugt, Sekunden.
+- **Schutz:** derselbe Mischschutz wie im Notebook, zusätzlich mit Bildern pro Klasse und
+  Start-Seed (eine andere Menge würde die Seed-Bereiche verschieben). Vor dem Laden prüft das
+  Skript, ob genug Grafikspeicher frei ist. Sonst kommt der Hinweis, den Notebook-Kernel zu beenden.
+- `generate_tiles.py`: neue Funktion `generate_image` für ein Bild (Notebook, Skript und
+  `full_run.py` erzeugen jedes Bild damit gleich). Der Zufallsgenerator läuft auf dem Gerät der
+  Pipeline, im echten Lauf wie bisher auf CUDA.
+- **Tests** (ohne GPU, weil das Notebook sie belegte): Trockenlauf mit den echten Einstellungen
+  (4 × 1000 Bilder, etwa 8:20 h). Mit SDXL-Attrappe geprüft: Abbruch beim 8. Bild (keine
+  `.part`-Reste), Fortsetzen erzeugt genau die 13 fehlenden Bilder, dritter Start erzeugt nichts,
+  geändertes CFG wird abgewiesen, die Pause-Datei hält den Lauf an, `--only` behält die Seeds. Mit
+  der Mini-SDXL-Pipeline auf der CPU lief der echte diffusers-Weg für Wiese und Haus durch.
+
 ---
 
 ## Beobachtungen an den Skripten

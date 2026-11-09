@@ -184,31 +184,41 @@ def center_on_subject(image: Image.Image) -> Image.Image:
     return Image.fromarray(np.roll(a, (round(h / 2 - cy), round(w / 2 - cx)), axis=(0, 1)))
 
 
+def image_name(tile_class: TileClass, seed: int) -> str:
+    return f"{tile_class.name}_{seed:05d}.png"
+
+
+def generate_image(pipe: StableDiffusionXLPipeline, tile_class: TileClass, seed: int) -> Image.Image:
+    """Ein Bild für eine Klasse und einen Seed. Dieselbe Funktion für Notebook, Skript und full_run.py."""
+    seamless = tile_class.name in SEAMLESS_CLASSES
+    set_seamless(pipe, seamless)
+    prompt = random.Random(seed).choice(tile_class.prompts)
+    device = getattr(getattr(pipe, "device", None), "type", "cuda")   # "cuda" im echten Lauf
+    generator = torch.Generator(device=device).manual_seed(seed)
+
+    image = pipe(
+        prompt=prompt,
+        negative_prompt=tile_class.negative_prompt(),
+        width=RESOLUTION,
+        height=RESOLUTION,
+        num_inference_steps=STEPS,
+        guidance_scale=CFG_SCALE,
+        generator=generator,
+    ).images[0]
+    if seamless and tile_class.name in CENTER_CLASSES:
+        image = center_on_subject(image)
+    return image
+
+
 def generate_for_class(pipe: StableDiffusionXLPipeline, tile_class: TileClass,
                         num_images: int, seed_start: int, out_dir: Path) -> None:
     class_dir = out_dir / tile_class.name
     class_dir.mkdir(parents=True, exist_ok=True)
-    seamless = tile_class.name in SEAMLESS_CLASSES
-    set_seamless(pipe, seamless)
 
     for i in range(num_images):
         seed = seed_start + i
-        prompt = random.Random(seed).choice(tile_class.prompts)
-        generator = torch.Generator(device="cuda").manual_seed(seed)
-
-        image = pipe(
-            prompt=prompt,
-            negative_prompt=tile_class.negative_prompt(),
-            width=RESOLUTION,
-            height=RESOLUTION,
-            num_inference_steps=STEPS,
-            guidance_scale=CFG_SCALE,
-            generator=generator,
-        ).images[0]
-        if seamless and tile_class.name in CENTER_CLASSES:
-            image = center_on_subject(image)
-
-        out_path = class_dir / f"{tile_class.name}_{seed:05d}.png"
+        image = generate_image(pipe, tile_class, seed)
+        out_path = class_dir / image_name(tile_class, seed)
         image.save(out_path)
         print(f"[{tile_class.name}] {i + 1}/{num_images} -> {out_path.name}")
 

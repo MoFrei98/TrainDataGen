@@ -48,6 +48,7 @@ organize_dataset.py      ->  hex_dataset/<klasse>/*.png         (64x64-Waben, f�
 | Skript | Aufgabe | Braucht GPU |
 |---|---|---|
 | `generate_tiles.py` | Rohbilder pro Klasse mit SDXL + LoRA, feste Seeds | ja |
+| `full_run.py` | voller Lauf mit den Einstellungen aus dem Notebook, pausier- und fortsetzbar | ja |
 | `postprocess_tiles.py` | BOX-Downsample, gemeinsame Palette, Nearest-Downscale, Wabenmaske | nein |
 | `curate_tiles.py` | Contact-Sheets erzeugen und Rejects in allen Auflösungen aussortieren | nein |
 | `organize_dataset.py` | Datensatz für beide Modelle und LoRA-Export bauen | nein |
@@ -136,6 +137,31 @@ Die Befehle im Projektordner ausführen. Ein- und Ausgabeordner liegen standardm
 auf F: (`paths.py`), egal von wo aus die Skripte starten.
 
 ### 1. Rohbilder erzeugen
+
+**Empfohlen für den vollen Lauf: `full_run.py`.** Es nimmt die Einstellungen aus der Parameterzelle
+des Notebooks (also genau das, was im Probelauf getestet wurde), schreibt wie das Notebook nach
+`dataset_raw/` samt Protokoll und lässt sich pausieren und fortsetzen. Vorher den Notebook-Kernel
+beenden (Kernel → Shut Down), sonst ist der Grafikspeicher belegt.
+
+```bash
+.venv\Scripts\python.exe full_run.py --dry-run
+```
+
+```bash
+.venv\Scripts\python.exe full_run.py
+```
+
+- `--dry-run` zeigt nur den Plan: Seed-Bereiche, was schon fertig ist, Restzeit.
+- **Pausieren:** Datei `PAUSE` im Datenordner anlegen (`F:\ML\train_data_gen\PAUSE`). Das Skript
+  hält nach dem aktuellen Bild an, das Modell bleibt geladen. Datei löschen, dann geht es weiter.
+- **Beenden:** Strg+C. Das angefangene Bild wird verworfen, alle fertigen bleiben.
+- **Fortsetzen:** einfach wieder starten. Jedes vorhandene Bild (auch in `_rejected/`) wird
+  übersprungen. Dank fester Seeds kommt derselbe Datensatz heraus wie ohne Unterbrechung.
+- `--only wald haus` erzeugt nur bestimmte Klassen, die Seeds bleiben dieselben wie im vollen Lauf.
+- Wie im Notebook bricht das Skript ab, wenn `dataset_raw/` Bilder aus einem Lauf mit anderen
+  Einstellungen enthält (zusätzlich geprüft: Bilder pro Klasse und Start-Seed).
+
+Alternativ das Skript direkt mit seinen eigenen Standardwerten (ohne Protokoll, ohne Fortsetzen):
 
 ```bash
 python generate_tiles.py
