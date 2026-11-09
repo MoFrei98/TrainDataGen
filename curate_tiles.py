@@ -4,24 +4,29 @@ curate_tiles.py
 Hilft beim schnellen visuellen Aussortieren der generierten Kacheln, bevor sie
 ins finale Trainingsset übernommen werden. Kein GUI nötig - Workflow:
 
-1) Contact-Sheets erzeugen (ein großes, durchnummeriertes Rasterbild pro Klasse):
-     python curate_tiles.py sheet --dir dataset_128
+Alle Standardpfade liegen im Datenordner auf F: (paths.DATA_DIR, Standard
+F:\\ML\\train_data_gen).
+
+1) Contact-Sheets erzeugen (ein großes, durchnummeriertes Rasterbild pro Klasse).
+   Standard sind die fertigen 64-px-Waben, damit man sieht, was die Maske abschneidet:
+     python curate_tiles.py sheet
 
    -> erzeugt contact_sheets/<klasse>_contact.png und contact_sheets/<klasse>_index.txt
       (Index-Nummer -> Dateiname)
 
 2) Dir die Contact-Sheets ansehen (z.B. mit SendUserFile an dich selbst schicken
-   lassen, oder direkt im Dateibrowser öffnen) und eine Reject-Datei anlegen,
-   eine Zeile pro auszusortierendem Bild:
+   lassen, oder direkt im Dateibrowser öffnen) und im Datenordner eine
+   rejects.txt anlegen, eine Zeile pro auszusortierendem Bild:
      wald 3
      wald 17
-     wasser 0
+     haus 0
 
    (Klassenname + Index aus dem *_index.txt)
 
-3) Rejects anwenden (verschiebt die Dateien in allen Auflösungs-Ordnern nach
-   _rejected/, löscht nichts):
-     python curate_tiles.py apply --rejects rejects.txt --dirs dataset_128 dataset_32 dataset_raw
+3) Rejects anwenden (verschiebt die Dateien in dataset_64, dataset_128 und
+   dataset_raw nach _rejected/, löscht nichts). Pro Sheet nur EINMAL ausführen,
+   danach verschieben sich die Indizes:
+     python curate_tiles.py apply
 """
 
 import argparse
@@ -30,7 +35,9 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-THUMB = 96
+from paths import DATA_DIR  # alle Daten auf F:, nicht auf C:
+
+THUMB = 128   # 2x bei 64-px-Sprites, damit jedes Pixel gleich groß bleibt
 COLS = 10
 LABEL_HEIGHT = 16
 
@@ -99,13 +106,16 @@ def main() -> None:
     sub = parser.add_subparsers(required=True)
 
     p_sheet = sub.add_parser("sheet", help="Contact-Sheets erzeugen")
-    p_sheet.add_argument("--dir", default="dataset_128", help="Quellordner mit Klassen-Unterordnern")
-    p_sheet.add_argument("--out", default="contact_sheets")
+    p_sheet.add_argument("--dir", default=str(DATA_DIR / "dataset_64"), help="Quellordner mit Klassen-Unterordnern")
+    p_sheet.add_argument("--out", default=str(DATA_DIR / "contact_sheets"))
     p_sheet.set_defaults(func=cmd_sheet)
 
     p_apply = sub.add_parser("apply", help="Rejects in allen Auflösungen aussortieren")
-    p_apply.add_argument("--rejects", required=True, help="Textdatei: '<klasse> <index>' pro Zeile")
-    p_apply.add_argument("--dirs", nargs="+", required=True, help="Alle Ordner, in denen aussortiert werden soll")
+    p_apply.add_argument("--rejects", default=str(DATA_DIR / "rejects.txt"),
+                         help="Textdatei: '<klasse> <index>' pro Zeile")
+    p_apply.add_argument("--dirs", nargs="+",
+                         default=[str(DATA_DIR / d) for d in ("dataset_64", "dataset_128", "dataset_raw")],
+                         help="Alle Ordner, in denen aussortiert werden soll")
     p_apply.set_defaults(func=cmd_apply)
 
     args = parser.parse_args()

@@ -7,47 +7,69 @@ Die Arbeit vergleicht ein per LoRA feinabgestimmtes Stable Diffusion 1.5 mit ein
 trainierten conditional DCGAN. Dieses Projekt liefert die Daten für beide Modelle:
 
 1. Kandidaten mit **SDXL + Tileset-LoRA** erzeugen,
-2. sie in echte Pixel-Art-Kacheln mit **einer gemeinsamen Farbpalette** umrechnen,
+2. sie in echte Pixel-Art-Sprites (**64×64, Wabenform**) mit **einer gemeinsamen Farbpalette** umrechnen,
 3. Fehlgriffe per **Contact-Sheet** aussortieren,
-4. daraus ein **GAN-Dataset** (Klassenordner) und ein **LoRA-Dataset** (Bilder + Captions) bauen.
+4. daraus **einen Datensatz für beide Modelle** bauen, im Format von SpriteGenLM
+   (`data/hex/train/<klasse>/`), dazu einen **512-px-Export mit Captions** für andere LoRA-Trainer.
+
+Klassen: **Wiese, Wald, Feld, Haus** (Forschungsdesign, Nachtrag vom 09.11.2026).
+
+## Speicherorte
+
+**Nichts Erzeugtes landet auf C:.** Alle Daten, Modelle und Caches liegen auf F: (Laufwerk „Dev“):
+
+| Was | Wo | Festgelegt in |
+|---|---|---|
+| Daten (alle Stufen, Probeläufe, Protokolle, `rejects.txt`) | `F:\ML\train_data_gen` | `paths.py` (`DATA_DIR`), Notebook `WORK_DIR` |
+| Modelle | `F:\ML\models` | `paths.py` (`MODELS_DIR`) |
+| Hugging-Face-Cache | `F:\ML\hf-cache` | `paths.py` setzt `HF_HOME`, Notebook `HF_HOME` |
+| pip-Cache | `F:\ML\pip-cache` | `PIP_CACHE_DIR` bei der Installation |
+
+Ein anderer Datenordner geht per Umgebungsvariable `TRAIN_DATA_DIR`, ohne Code zu ändern. Das
+Notebook bricht ab, wenn `WORK_DIR` oder `HF_HOME` auf C: zeigen. Im Repo liegt nur Code.
 
 ## Pipeline
+
+Alle Pfade relativ zum Datenordner `F:\ML\train_data_gen`:
 
 ```
 generate_tiles.py        ->  dataset_raw/<klasse>/*.png         (1024x1024, roh)
 postprocess_tiles.py     ->  dataset_128/<klasse>/*.png         (128x128, Palette angewendet)
-                             dataset_32/<klasse>/*.png          (32x32)
-                             shared_palette_preview.png
+                             dataset_64/<klasse>/*.png          (64x64, Wabe, RGBA)
+                             shared_palette_preview.png + shared_palette.json
 curate_tiles.py sheet    ->  contact_sheets/<klasse>_contact.png + <klasse>_index.txt
    (rejects.txt von Hand anlegen)
 curate_tiles.py apply    ->  verschiebt Rejects nach <klasse>/_rejected/
-organize_dataset.py      ->  gan_dataset/<klasse>/*.png         (32x32, für das cDCGAN)
-                             lora_dataset/images/*.png          (128x128, für das LoRA)
+organize_dataset.py      ->  hex_dataset/<klasse>/*.png         (64x64-Waben, für cDCGAN und LoRA)
+                             lora_dataset/images/*.png          (512x512, x8 per Nearest)
                              lora_dataset/metadata.jsonl        (Captions)
 ```
 
 | Skript | Aufgabe | Braucht GPU |
 |---|---|---|
 | `generate_tiles.py` | Rohbilder pro Klasse mit SDXL + LoRA, feste Seeds | ja |
-| `postprocess_tiles.py` | BOX-Downsample, gemeinsame Palette, Nearest-Downscale | nein |
+| `postprocess_tiles.py` | BOX-Downsample, gemeinsame Palette, Nearest-Downscale, Wabenmaske | nein |
 | `curate_tiles.py` | Contact-Sheets erzeugen und Rejects in allen Auflösungen aussortieren | nein |
-| `organize_dataset.py` | Zielstrukturen für GAN und LoRA bauen | nein |
+| `organize_dataset.py` | Datensatz für beide Modelle und LoRA-Export bauen | nein |
 | `workflow.ipynb` | alle Schritte und Parameter an einem Ort (siehe unten) | nur Abschnitt 2 |
 
 ## Notebook
 
 [`workflow.ipynb`](workflow.ipynb) bildet den ganzen Ablauf ab und ist der bequemste Weg. Alle
-Parameter (Modelle, Prompts, Seeds, Auflösungen, Palette, Captions) stehen in einer Zelle am Anfang.
-Das Notebook ruft die Funktionen der Skripte auf und ergänzt:
+Parameter (Modelle, Prompts, Seeds, Auflösungen, Wabe, Palette, Captions) stehen in einer Zelle am
+Anfang. Das Notebook ruft die Funktionen der Skripte auf und ergänzt:
 
-- **Probelauf** mit wenigen Bildern pro Klasse, Vorschau roh/128/32 und Schätzung der Laufzeit,
+- **Probelauf** mit wenigen Bildern pro Klasse, Vorschau roh/128 px/64-px-Wabe und Schätzung der Laufzeit,
 - **Protokoll** jedes vollen Laufs (`dataset_raw/generation_params_<Zeit>.json`) mit allen
   Parametern, Seed-Bereichen, Paketversionen und Git-Commit,
 - **Fortsetzen** nach Abbruch: vollständige Klassen werden übersprungen,
+- **Schutz vor gemischten Läufen**: Liegen in `dataset_raw/` schon Bilder aus einem Lauf mit anderen
+  Prompts oder Einstellungen, bricht der volle Lauf ab, statt alte und neue Bilder zu mischen,
 - **Palette** als Farbfeld und als Hex-Liste (`shared_palette.json`),
 - **Schutz vor doppeltem Aussortieren**: Rejects werden nur angewendet, solange die Ordner zum
   Contact-Sheet passen, die aussortierten Dateien landen in `rejects_applied_<Zeit>.json`,
-- **Übersicht** der Bildzahlen pro Klasse und Stufe.
+- **Übersicht** der Bildzahlen pro Klasse und Stufe, mit Prüfung, dass jedes Sprite eine saubere
+  Wabe ist (wie der Datenlader von SpriteGenLM es verlangt).
 
 Das Notebook im Projektordner öffnen (PyCharm, VS Code oder `jupyter lab`), damit die Skripte
 importiert werden können.
@@ -65,10 +87,16 @@ python -m venv .venv
 ```
 
 PyTorch **vor** den restlichen Paketen mit CUDA-Build installieren. Die RTX 5070 Ti (Blackwell)
-braucht CUDA 12.8 oder neuer, laut Forschungsdesign läuft PyTorch 2.13 mit CUDA 13.0:
+braucht CUDA 12.8 oder neuer. Version 2.13.0 mit CUDA 13.0 ist dieselbe wie in SpriteGenLM und läuft
+laut Forschungsdesign auf der Karte. Der Download ist etwa 1,9 GB groß, `PIP_CACHE_DIR` hält den
+Cache von C: fern:
+
+```powershell
+$env:PIP_CACHE_DIR = "F:\ML\pip-cache"
+```
 
 ```bash
-pip install torch --index-url https://download.pytorch.org/whl/cu130
+pip install torch==2.13.0 --index-url https://download.pytorch.org/whl/cu130
 ```
 
 ```bash
@@ -77,26 +105,35 @@ pip install -r requirements.txt
 
 Wer nur nachbearbeiten, kuratieren und Datensätze bauen will, braucht nur Pillow und numpy.
 
-**Speicherplatz:** SDXL-Checkpoint und Hugging-Face-Cache brauchen mehrere GB. Damit C: nicht
-vollläuft, den Cache auf ein anderes Laufwerk legen, z.B. `HF_HOME=F:\ML\hf_cache`.
+**Speicherplatz:** SDXL-Checkpoint und Hugging-Face-Cache brauchen mehrere GB. Beides liegt auf F:
+(siehe Speicherorte). Nur die `.venv` mit torch liegt im Projekt auf C: (etwa 5 GB).
 
 ## Modelle
 
-Die Modelle liegen nicht im Repo. Manuell von Civitai laden, Lizenzbedingungen prüfen und in der
-Arbeit dokumentieren:
+Die Modelle liegen nicht im Repo, sondern unter `F:\ML\models` (C: ist fast voll). Beide sind
+SDXL-1.0-Modelle von Civitai:
 
-| Rolle | Modell | Erwarteter Pfad |
-|---|---|---|
-| Checkpoint | SDXL-Basis, z.B. Juggernaut XL (civitai.com/models/133005) | `models/juggernautXL.safetensors` |
-| LoRA | SomeTile Tile-set (civitai.com/models/1260880/sometile-tile-set), Trigger-Wort `sometile` | `models/SomeTile_Tile-set.safetensors` |
+| Rolle | Modell | Datei | Größe | Lizenz laut Civitai |
+|---|---|---|---|---|
+| Checkpoint | Juggernaut XL, Version Ragnarok ([civitai.com/models/133005](https://civitai.com/models/133005), Version 1759168) | `JuggernautXL_Ragnarok_ByRunDiffusion.safetensors` | 6,62 GB | Namensnennung nötig, Bilder kommerziell nutzbar |
+| LoRA | SomeTile Tile-set V1 ([civitai.com/models/1260880](https://civitai.com/models/1260880), Version 1421765), Trigger-Wort `sometile` | `SomeTile_Tile-set.safetensors` | 0,21 GB | ohne Namensnennung, weitgehend frei |
 
-Andere Pfade in `CHECKPOINT_PATH` und `LORA_PATH` oben in `generate_tiles.py` eintragen. Beim ersten
-Lauf lädt `diffusers` die passenden Konfigurationsdateien vom Hugging Face Hub, dafür braucht es
-einmal Internet.
+SHA256 zum Prüfen:
+`DD08FA32F98D05A2443CA1419E46DF1575A0811F6E3B246D9DD47FF20F5EB66A` (Juggernaut) und
+`0B692E559F393A1DDE3791AE7FC6CC2C2D186EDF7094D85BF349CF924F693E59` (SomeTile).
+
+Andere Pfade in `CHECKPOINT_PATH` und `LORA_PATH` eintragen (Notebook, Abschnitt 0, oder oben in
+`generate_tiles.py`). Beim ersten Lauf lädt `diffusers` die passenden Konfigurationsdateien vom
+Hugging Face Hub, dafür braucht es einmal Internet.
+
+> **CPU- statt GPU-Version von torch:** Ein einfaches `pip install -r requirements.txt` ohne den
+> CUDA-Schritt oben installiert `torch …+cpu`. Dann meldet Abschnitt 1 des Notebooks „keine
+> CUDA-GPU gefunden“. Abhilfe: den `pip install torch --index-url …/cu130`-Befehl oben ausführen.
 
 ## Ablauf
 
-Alle Befehle im Projektordner ausführen, die Standardpfade sind relativ dazu.
+Die Befehle im Projektordner ausführen. Ein- und Ausgabeordner liegen standardmäßig im Datenordner
+auf F: (`paths.py`), egal von wo aus die Skripte starten.
 
 ### 1. Rohbilder erzeugen
 
@@ -104,15 +141,17 @@ Alle Befehle im Projektordner ausführen, die Standardpfade sind relativ dazu.
 python generate_tiles.py
 ```
 
-Standard: alle Klassen, 220 Bilder pro Klasse (Puffer für 15 bis 30 % Ausschuss), 1024 px,
-30 Schritte, CFG 5.5, LoRA-Stärke 0.85. Jedes Bild hat einen eigenen Seed, die Seed-Bereiche der
+Standard: Wiese, Wald, Feld, Haus mit je 220 Bildern (Puffer für 15 bis 30 % Ausschuss), 1024 px,
+30 Schritte, CFG 6.5, LoRA-Stärke 0.8. Jedes Bild hat einen eigenen Seed, die Seed-Bereiche der
 Klassen sind getrennt, der Lauf ist damit reproduzierbar. Nur einzelne Klassen oder weniger Bilder:
 
 ```bash
-python generate_tiles.py --classes wald wiese --num-per-class 20
+python generate_tiles.py --classes wald haus --num-per-class 20
 ```
 
 Klassen, Prompts und Negativprompt stehen in `CLASSES` und `NEGATIVE_PROMPT` in `generate_tiles.py`.
+Das Forschungsdesign sieht 600 Trainings- und 200 Validierungssprites je Klasse vor, mit Ausschuss
+also etwa 1000 Rohbilder je Klasse.
 
 ### 2. In Pixel-Art umrechnen
 
@@ -121,39 +160,52 @@ python postprocess_tiles.py
 ```
 
 Pro Bild: 1024 → 128 per BOX (mittelt das unregelmäßige „Fake-Pixel“-Raster der Diffusion
-heraus), Quantisierung auf eine gemeinsame Palette ohne Dithering, 128 → 32 per Nearest Neighbor.
-Die Palette (Standard 32 Farben, Median Cut) entsteht aus einer festen Stichprobe von 60 Rohbildern
-über alle Klassen. Zur Kontrolle wird `shared_palette_preview.png` gespeichert. Optionen:
-`--palette-colors`, `--palette-sample`, `--raw-dir`, `--out-128`, `--out-32`.
+heraus), Quantisierung auf eine gemeinsame Palette ohne Dithering, 128 → 64 per Nearest Neighbor,
+dann die Wabenmaske. Die Wabe hat die Spitze oben und ist 64 px hoch und 55,4 px breit, 2764 von
+4096 Pixeln gehören dazu. Außerhalb ist das Sprite durchsichtig und magenta (255, 0, 255), genau wie
+in SpriteGenLM und im Spiel. Die Palette (Standard 32 Farben, Median Cut) entsteht aus einer festen
+Stichprobe von 60 Rohbildern über alle Klassen und wird als Farbfeld (`shared_palette_preview.png`)
+und Hex-Liste (`shared_palette.json`) gespeichert.
+
+Optionen: `--palette-colors`, `--palette-sample`, `--raw-dir`, `--out-mid`, `--out-final`, `--no-hex`.
+
+Die Palette erst berechnen, wenn alle Klassen erzeugt sind. Sonst passt sie nur zu den Klassen,
+die schon da sind.
 
 ### 3. Kuratieren
 
-Contact-Sheets erzeugen (ein nummeriertes Raster pro Klasse):
+Contact-Sheets aus den fertigen Waben erzeugen (ein nummeriertes Raster pro Klasse). So sieht man,
+was die Maske abschneidet:
 
 ```bash
-python curate_tiles.py sheet --dir dataset_128
+python curate_tiles.py sheet
 ```
 
-Sheets in `contact_sheets/` ansehen und eine `rejects.txt` anlegen, eine Zeile pro
-auszusortierendem Bild (Klasse + Index aus `<klasse>_index.txt`, `#` für Kommentare):
+Sheets in `F:\ML\train_data_gen\contact_sheets\` ansehen und dort im Datenordner eine `rejects.txt`
+anlegen, eine Zeile pro auszusortierendem Bild (Klasse + Index aus `<klasse>_index.txt`, `#` für
+Kommentare):
 
 ```
 wald 3
 wald 17
-wasser 0
+haus 0
 ```
 
 Rejects in allen Auflösungen anwenden. Nichts wird gelöscht, die Dateien landen in `_rejected/`:
 
 ```bash
-python curate_tiles.py apply --rejects rejects.txt --dirs dataset_128 dataset_32 dataset_raw
+python curate_tiles.py apply
 ```
+
+Standard sind `rejects.txt` und die Ordner `dataset_64`, `dataset_128` und `dataset_raw` im
+Datenordner, andere per `--rejects` und `--dirs`.
 
 > **Achtung:** Die Indizes beziehen sich auf die Dateiliste zum Zeitpunkt des Sheets. `apply` pro
 > Sheet nur **einmal** ausführen. Danach verschieben sich die Indizes, für eine zweite Runde zuerst
 > neue Sheets erzeugen.
 
-`rejects.txt` lohnt sich zu versionieren, damit die Auswahl nachvollziehbar bleibt.
+`rejects.txt` und die Protokolle `rejects_applied_<Zeit>.json` (Notebook) liegen bei den Daten auf F:.
+Sie gehören zur Methodik, also beim Abschluss eines Datensatzes mitsichern.
 
 ### 4. Datensätze bauen
 
@@ -161,12 +213,19 @@ python curate_tiles.py apply --rejects rejects.txt --dirs dataset_128 dataset_32
 python organize_dataset.py
 ```
 
-- `gan_dataset/<klasse>/` – die 32×32-Kacheln, ein Ordner pro Klasse.
-- `lora_dataset/images/` + `metadata.jsonl` – die 128×128-Kacheln mit Caption im
-  Hugging-Face-`imagefolder`-Format (`{"file_name": "images/...", "text": "..."}`).
+- `hex_dataset/<klasse>/` – die fertigen 64×64-Waben, ein Ordner pro Klasse. Das ist das Format von
+  SpriteGenLM `data/hex/train`: Dort lesen der cDCGAN- und der LoRA-Trainer denselben Ordner, der
+  LoRA-Trainer vergrößert selbst ×8 auf 512 px. Beide Modelle bekommen so dieselben Sprites, wie es
+  das Fairness-Protokoll verlangt. In SpriteGenLM `data.root` in `configs/gan.yaml` und
+  `configs/lora.yaml` auf diesen Ordner stellen.
+- `lora_dataset/images/` + `metadata.jsonl` – dieselben Sprites ×8 auf 512 px, auf der
+  Hintergrundfarbe, mit Caption im Hugging-Face-`imagefolder`-Format. Nur nötig für LoRA-Trainer
+  außerhalb von SpriteGenLM (`--no-lora` lässt ihn weg).
 
-Die Captions setzen sich aus `CLASS_DESCRIPTIONS` und `STYLE_SUFFIX` in `organize_dataset.py`
-zusammen. Klassen ohne Eintrag dort werden übersprungen.
+Die Captions stehen in `CAPTIONS` in `organize_dataset.py` und sind dieselben wie in SpriteGenLM
+`configs/lora.yaml`: fester Stil-Token plus Klassenwort (`pixeltile, meadow`, `pixeltile, forest`,
+`pixeltile, farmland`, `pixeltile, house`). So bekommt das LoRA nur die Klasse als Information,
+genau wie das GAN über sein Label.
 
 ## Designentscheidungen
 
@@ -174,34 +233,56 @@ zusammen. Klassen ohne Eintrag dort werden übersprungen.
   man eher messen, wie gut ein SD-1.5-LoRA den Output von SD 1.5 nachbildet, und die GAN-Baseline
   wäre benachteiligt. Ein anderes Modell als Generator schwächt diese Zirkularität ab, beseitigt
   sie aber nicht. Das gehört als Limitation in die Methodik.
+- **Erzeugen in 1024 px.** SDXL ist auf 1024×1024 trainiert und liefert nur dort gute Bilder.
+  Direkt 64 px geht nicht, SDXL rechnet intern mit einem Achtel der Auflösung.
+- **Details im Maßstab des Sprites.** Ein Sprite-Pixel fasst 16×16 Pixel des Rohbilds zusammen.
+  Die Prompts verlangen deshalb wenige, große Motive (z.B. 1 bis 3 Bäume) mit Details, die ein paar
+  Sprite-Pixel füllen, und halten Wichtiges in der Mitte, weil die Wabe die Ränder abschneidet.
+- **Kein Rahmen, kein Gitter.** Das Tileset-LoRA macht aus flächigen Motiven gern eine einzelne
+  Kachel mit Rand (Steinmauer um Wiesen, Baumring um Wald) und setzt Pflanzen als rechteckige
+  Rasenstücke ein. Gegenmittel:
+  - **Nahtlos-Modus** (`SEAMLESS_CLASSES`, Standard alle vier Klassen): zirkuläres Padding in allen
+    Faltungen von UNet und VAE. Das Bild wird nahtlos kachelbar, ein Rahmen passt dann nicht mehr
+    dazu, und jedes Sprite lässt sich nahtlos mit seiner Umgebung verbinden.
+  - **Zentrieren** (`CENTER_CLASSES`, Standard Haus): Im Nahtlos-Modus kennt das Modell keine
+    Bildmitte, das Haus kann über den Rand wandern. `center_on_subject` verschiebt das Bild danach
+    zyklisch, bis das Motiv mittig liegt. Bei nahtlosen Bildern entsteht dabei keine Kante.
+  - Prompts mit „terrain“ statt „tile“ und „seamless“, Pflanzen im Feld als Getreide, Kohl oder
+    Karottengrün statt „weeds“, keine Mohnblumen im Feld.
+  - Negativbegriffe **pro Klasse** (`negative` in `TileClass`, `CLASS_NEGATIVE` im Notebook):
+    Wald gegen Wege, Baumstümpfe und eckige Minecraft-/Terraria-Formen, Feld gegen rote Blumen und
+    Gitter, Haus gegen Zaun, Mauer und Grundstücksrand. So stört z.B. „path“ beim Wald nicht die
+    Häuser.
+- **Licht neutral halten.** „sunlight“, „shadows“ oder „dappled sunlight“ führen bei Juggernaut XL
+  zu dunklen Bildern mit Lichtstrahlen. Die Prompts sagen „bright daylight“, der Negativprompt
+  schließt dramatisches Licht, Lichtstrahlen und Dunkelheit aus.
+- **Höchstens 77 Tokens.** SDXL liest pro Prompt nur 77 Tokens und schneidet den Rest still ab.
+  Prompts und Negativprompt bleiben darunter, das Notebook warnt sonst.
 - **BOX vor Nearest.** Die „Pixelblöcke“ von SDXL sind unregelmäßig. Ein direkter Nearest-Downscale
-  von 1024 auf 32 träfe zufällige Stellen und wäre verrauscht. Der Flächenmittelwert auf 128 glättet
-  das zuerst.
-- **Eine Palette für alles.** Alle Kacheln stammen aus demselben Farbraum. Das sorgt für
+  träfe zufällige Stellen und wäre verrauscht. Der Flächenmittelwert auf 128 glättet das zuerst.
+- **Über 128 px statt direkt auf 64 px.** Ein Vergleich am 09.11.2026 hat gezeigt: Direkt auf 64 px
+  wirkt ruhiger, aber Konturen und Glanzlichter verblassen. Über 128 px bleibt mehr Kontrast.
+- **Eine Palette für alles.** Alle Sprites stammen aus demselben Farbraum. Das sorgt für
   Stilkonsistenz und macht die Paletten-Treue messbar.
-- **Nearest 128 → 32** ist derselbe Downscale-Pfad wie bei der späteren Modell-Inferenz.
+- **Wabenmaske wie im Spiel.** Gleiche Geometrie wie DorfGen (`HexGeometry.cs`) und SpriteGenLM
+  (`spritegen/data/hexify.py`): Ein Pixel gehört zur Wabe, sobald es sie mit einer Fläche berührt.
 - **Genauere Raster-Erkennung.** Werkzeuge wie *pixelart-cleaner* oder *pixeldetector* erkennen
   das Pixelraster direkt und liefern schärfere Ergebnisse. Sie sind bewusst nicht eingebunden,
   pixelart-cleaner unter anderem wegen seiner GPL-3.0-Lizenz.
 
-## Abweichungen vom aktuellen Forschungsdesign
+## Unterschiede zu den Composer-Daten in SpriteGenLM
 
-Die Skripte bilden einen früheren Stand ab. Das Forschungsdesign (Nachträge bis 04.11.2026) hat
-inzwischen anders entschieden:
+Format, Größe, Wabe, Hintergrund und Captions sind jetzt gleich. Es bleiben:
 
-| Punkt | Skripte | Forschungsdesign |
+| Punkt | TrainDataGen | SpriteGenLM / Forschungsdesign |
 |---|---|---|
 | Datenquelle | SDXL + SomeTile-LoRA | 2×2 LPC-Teile, per Composer zu 64×64 zusammengesetzt |
-| Klassen | wald, dorf, wasser, wiese, feld, haus | Wiese, Wald, Feld |
-| GAN-Auflösung | 32×32 | 64×64, in Wabenform |
-| LoRA-Trainingsauflösung | 128×128 | 512 px (1 Art-Pixel = 8 px) |
-| Captions | Klassenbeschreibung + Stil-Suffix | fester Stil-Token + Klassenwort, z.B. „pixeltile, forest“ |
+| Klassen | Wiese, Wald, Feld, Haus | Forschungsdesign (09.11.2026): dieselben vier. `configs/data.yaml` in SpriteGenLM nennt noch drei |
 | Klassengröße | 220 Rohbilder, minus Ausschuss | 600 Training + 200 Validierung je Klasse |
+| Aufteilung | kein Train/Val-Split, keine Datenstufen-Listen, kein `manifest.csv` | `train/`, `val/`, `levels/`, `manifest.csv` |
 
-Klassen, Prompts, Größen und Captions lassen sich im Notebook (Abschnitt 0) umstellen, ohne die
-Skripte zu ändern. Die Wabenmaske gibt es in dieser Pipeline noch nicht. Welche Rolle die
-SDXL-Daten neben den Composer-Sprites spielen, ist offen (siehe Forschungsdesign, Nachtrag vom
-05.11.2026).
+Welche Rolle die SDXL-Daten neben den Composer-Sprites spielen, ist offen (siehe Forschungsdesign,
+Nachträge vom 05.11. und 09.11.2026).
 
 ## Lizenzen
 

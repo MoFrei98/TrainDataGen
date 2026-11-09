@@ -21,6 +21,7 @@ models/
 dataset_*/
 preview/
 contact_sheets/
+hex_dataset/
 gan_dataset/
 lora_dataset/
 shared_palette_preview.png
