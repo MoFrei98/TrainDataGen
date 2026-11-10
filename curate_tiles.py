@@ -23,10 +23,13 @@ F:\\ML\\train_data_gen).
 
    (Klassenname + Index aus dem *_index.txt)
 
-3) Rejects anwenden (verschiebt die Dateien in dataset_64, dataset_128 und
-   dataset_raw nach _rejected/, löscht nichts). Pro Sheet nur EINMAL ausführen,
-   danach verschieben sich die Indizes:
+3) Rejects anwenden (verschiebt die Dateien in dataset_64, dataset_128,
+   dataset_cropped und dataset_raw nach _rejected/, löscht nichts). Pro Sheet nur
+   EINMAL ausführen, danach verschieben sich die Indizes:
      python curate_tiles.py apply
+
+   Verschoben wird nach Dateinamen. Mit Ausschnitten (crop_cells.py) trifft das den
+   Ausschnitt in dataset_cropped, das Rohbild in dataset_raw bleibt liegen.
 """
 
 import argparse
@@ -83,20 +86,25 @@ def cmd_apply(args: argparse.Namespace) -> None:
         class_name, idx = line.split()
         rejects_by_class.setdefault(class_name, set()).add(int(idx))
 
-    for base_dir_str in args.dirs:
-        base_dir = Path(base_dir_str)
-        for class_name, indices in rejects_by_class.items():
+    # Index -> Dateiname aus dem ersten Ordner (dem des Contact-Sheets, Standard dataset_64). In allen
+    # Ordnern wird dann nach Namen verschoben, nicht nach Position. Mit Ausschnitten heißen die Sprites
+    # wiese_01000_c2.png: In dataset_cropped wird der Ausschnitt verschoben, in dataset_raw gibt es keine
+    # Datei mit dem Namen, das Rohbild bleibt (es hat noch andere Ausschnitte).
+    base_dirs = [Path(d) for d in args.dirs]
+    for class_name, indices in rejects_by_class.items():
+        ref = sorted((base_dirs[0] / class_name).glob("*.png"))
+        names = [ref[i].name for i in sorted(indices) if i < len(ref)]
+        for base_dir in base_dirs:
             class_dir = base_dir / class_name
             if not class_dir.exists():
                 continue
-            images = sorted(class_dir.glob("*.png"))
             reject_dir = class_dir / "_rejected"
-            reject_dir.mkdir(exist_ok=True)
             moved = 0
-            for idx in indices:
-                if idx < len(images):
-                    src = images[idx]
-                    shutil.move(str(src), str(reject_dir / src.name))
+            for name in names:
+                src = class_dir / name
+                if src.exists():
+                    reject_dir.mkdir(exist_ok=True)
+                    shutil.move(str(src), str(reject_dir / name))
                     moved += 1
             print(f"{base_dir}/{class_name}: {moved} Bild(er) nach _rejected/ verschoben")
 
@@ -114,8 +122,9 @@ def main() -> None:
     p_apply.add_argument("--rejects", default=str(DATA_DIR / "rejects.txt"),
                          help="Textdatei: '<klasse> <index>' pro Zeile")
     p_apply.add_argument("--dirs", nargs="+",
-                         default=[str(DATA_DIR / d) for d in ("dataset_64", "dataset_128", "dataset_raw")],
-                         help="Alle Ordner, in denen aussortiert werden soll")
+                         default=[str(DATA_DIR / d) for d in ("dataset_64", "dataset_128", "dataset_cropped", "dataset_raw")],
+                         help="Alle Ordner, in denen aussortiert werden soll. Der erste muss der des "
+                              "Contact-Sheets sein, die Indizes beziehen sich auf ihn.")
     p_apply.set_defaults(func=cmd_apply)
 
     args = parser.parse_args()

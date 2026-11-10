@@ -74,6 +74,22 @@ def git_commit() -> str | None:
         return None
 
 
+def gpu_memory_gb() -> tuple[float, float] | None:
+    """(belegt, gesamt) in GB laut nvidia-smi, über alle Prozesse.
+
+    torch.cuda.mem_get_info taugt dafür unter Windows nicht: Im WDDM-Treibermodell meldet es pro
+    Prozess fast den ganzen Speicher als frei, auch wenn z.B. der Notebook-Kernel 15,9 GB belegt
+    (gemessen am 09.11.2026: torch 14,3 GB frei, nvidia-smi 90 MB frei).
+    """
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, check=True, timeout=30).stdout
+        used, total = (float(x) / 1024 for x in out.splitlines()[0].split(","))
+        return used, total
+    except Exception:
+        return None
+
+
 def main(argv=None, pipe=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--notebook", type=Path, default=PROJECT_DIR / "workflow.ipynb",
@@ -177,10 +193,14 @@ def main(argv=None, pipe=None) -> int:
         import torch
         if not torch.cuda.is_available():
             raise SystemExit("Keine CUDA-GPU gefunden (CPU-Version von torch?). Siehe README, Installation.")
-        free, total = torch.cuda.mem_get_info()
-        if free / 1024**3 < MIN_FREE_VRAM_GB:
-            raise SystemExit(f"Nur {free / 1024**3:.1f} von {total / 1024**3:.1f} GB Grafikspeicher frei. Läuft noch "
-                             f"der Notebook-Kernel? Im Notebook Kernel -> Shut Down, dann neu starten.")
+        mem = gpu_memory_gb()
+        if mem is None:
+            print("WARNUNG: nvidia-smi nicht gefunden, freier Grafikspeicher ungeprüft.")
+        elif mem[1] - mem[0] < MIN_FREE_VRAM_GB:
+            raise SystemExit(f"Nur {mem[1] - mem[0]:.1f} von {mem[1]:.1f} GB Grafikspeicher frei (laut nvidia-smi). "
+                             f"Läuft noch der Notebook-Kernel? Im Notebook Kernel -> Shut Down, dann neu starten.")
+        else:
+            print(f"Grafikspeicher: {mem[1] - mem[0]:.1f} von {mem[1]:.1f} GB frei")
         for path in (gt.CHECKPOINT_PATH, gt.LORA_PATH):
             if not Path(path).exists():
                 raise SystemExit(f"Modell fehlt: {path}")

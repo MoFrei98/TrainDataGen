@@ -405,6 +405,140 @@ Vor der Massenproduktion nur 3 Bilder pro Klasse erzeugen und ansehen.
   `.part`-Reste), Fortsetzen erzeugt genau die 13 fehlenden Bilder, dritter Start erzeugt nichts,
   geändertes CFG wird abgewiesen, die Pause-Datei hält den Lauf an, `--only` behält die Seeds. Mit
   der Mini-SDXL-Pipeline auf der CPU lief der echte diffusers-Weg für Wiese und Haus durch.
+- **Erster echter Start blieb nach „Lade Pipeline …“ hängen.** Der Notebook-Kernel hielt seine
+  Pipeline noch im Grafikspeicher (15,9 von 16 GB). Die Speicherprüfung hätte das abfangen sollen,
+  aber `torch.cuda.mem_get_info` meldet unter Windows (WDDM-Treibermodell) pro Prozess fast alles als
+  frei: 14,3 GB laut torch, 90 MB laut `nvidia-smi`. Die Prüfung nutzt jetzt `nvidia-smi` und bricht
+  mit dem Hinweis ab, den Notebook-Kernel zu beenden. Geprüft bei belegter GPU.
+
+---
+
+## 10.11.2026 – Ausschneiden statt Stauchen, einheitliche Prompts
+
+### Stand des vollen Laufs
+
+- `full_run.py` lief am 09.11. ab 15:58 und am 10.11. von 11:01 bis 14:09, beide Male per Strg+C
+  beendet. Im Rohordner lagen 2071 Bilder mit den **alten** Prompts: Wiese 1000, Wald 1000,
+  Feld 71, Haus 0. Danach hat der Nutzer im Notebook neue Probeläufe gemacht (14:34 und 14:50).
+- Mit den neuen Prompts hätte der Mischschutz jeden weiteren Lauf in `dataset_raw/` blockiert. Auf
+  Wunsch des Nutzers ist der ganze Ordner samt Protokollen nach
+  `_archiv\20261109_155834_voller_lauf_alte_prompts_vor_stilanker\` verschoben (3,9 GB, nichts
+  gelöscht). Der Trockenlauf von `full_run.py` plant danach wieder alle 4 × 1000 Bilder.
+
+### Neue Parameterzelle (vom Nutzer)
+
+- **Stil-Anker und Licht für alle:** `build_prompt(ground, accent)` setzt jeden Prompt gleich
+  zusammen: Trigger-Wort, „top-down rpg terrain, seamless“, Boden/Textur, ein bis zwei Objekte,
+  `LIGHTING` („soft natural daylight, even lighting“) und `STYLE_ANCHOR` („flat color shading, hard
+  pixel edges, limited color palette, crisp pixel art“). Anlass: Vorher war mal ein einzelnes
+  Hauptmotiv beschrieben (wirkte wie ein gerendertes Icon), mal nur eine Fläche, und das Licht
+  wechselte von Prompt zu Prompt.
+- **„flat colors“ raus aus dem Negativprompt**, weil Pixel-Art von flächigen Farben lebt. Dafür
+  „soft gradient, airbrushed“.
+- **Haus:** Jeder Prompt endet auf „a single isolated house, no other buildings“, der
+  Negativprompt schließt zusätzlich Dorf, mehrere Häuser und Wege aus. Vorher kamen trotz „a single“
+  ganze Dorf-Szenen.
+- Die Favoriten aus dem Probelauf vom 10.11. sind in der Zelle markiert (Wiese 3, Wald 1, Feld 1,
+  Haus 2). Beim Einfügen in PyCharm waren diese Kommentare unter die jeweils nächste Zeile gerutscht.
+  Die Zelle steht jetzt wieder so im Notebook, wie der Nutzer sie geschickt hat.
+- **Token-Prüfung** mit dem echten SDXL-Tokenizer: alle Prompts 46 bis 70 Tokens. Der
+  Haus-Negativprompt hatte 82, damit fielen genau die neuen Begriffe „path, street, road“ weg.
+  Gekürzt um die Doppelungen „property border“ (steckt in „border“) und „several buildings“
+  (steckt in „multiple houses“), jetzt 76 Tokens.
+- `generate_tiles.py` hat jetzt dieselben Prompts, Negativprompts, `STYLE_ANCHOR`, `LIGHTING` und
+  `build_prompt` als Standardwerte.
+
+### `crop_cells.py`: Zellen ausschneiden (vom Nutzer, angepasst)
+
+- **Warum:** Das SomeTile-LoRA ist auf Tileset-Blätter und Top-down-Karten trainiert. Ein 1024er
+  Bild ist ein Kartenausschnitt aus vielen quadratischen Zellen. Das ganze Bild auf 64 px zu
+  stauchen, quetscht diese Rasterstruktur ins Sprite. Ausschneiden nimmt dagegen einzelne Zellen:
+  Raster und Rand fallen weg, ein Sprite-Pixel fasst bei 512 px nur 8×8 statt 16×16 Pixel des
+  Rohbilds zusammen, und ein Rohbild liefert bis zu vier Sprites.
+- **Einstellungen:** 512 px, bei Wiese, Wald und Feld die vier Quadranten. Beim Haus ein Ausschnitt,
+  von 9 Positionen die mit den meisten Kanten.
+- **Methodik:** Ausschnitte eines Rohbilds sind stark korreliert und gehören beim Aufteilen in
+  Training und Validierung in denselben Split. Das Quellbild steht im Dateinamen
+  (`wiese_01000_c2.png`) und in `dataset_cropped/crop_sources.json`.
+- **Angepasst:**
+  - Standardordner auf F: über `paths.DATA_DIR`. Mit den relativen Pfaden aus der Vorlage wären die
+    Ausschnitte im Projektordner auf C: gelandet.
+  - Vor dem Schneiden einer Klasse werden ihre alten Ausschnitte gelöscht. Sonst blieben nach
+    weniger Ausschnitten je Rohbild alte `_c2`/`_c3` liegen.
+  - Kuratierte Ausschnitte in `_rejected/` werden nicht neu geschrieben.
+  - `--only` überschreibt `crop_sources.json` nicht mehr ganz, die anderen Klassen bleiben erhalten.
+  - Neue Funktion `crop_boxes` für die Vorschau mit gelben Rahmen.
+
+### `measure_pixel_grid.py`: Pixelraster messen (vom Nutzer, korrigiert)
+
+- **Idee:** In der Autokorrelation des Kantenprofils die Größe eines „Fake-Pixels“ finden und daraus
+  die Ausschnittgröße ableiten, bei der ein Sprite-Pixel genau einen Fake-Pixel trifft.
+- **Fehler gefunden:** Der erste Lauf meldete bei allen Klassen 2 px und hätte 128 px als
+  Ausschnittgröße empfohlen. Benachbarte Spalten ähneln sich in jedem Bild. Die Kurve fällt deshalb
+  ohne Raster einfach ab, und der größte Wert im Suchbereich liegt immer an dessen Anfang (2 px).
+- **Korrektur:** Es zählen nur echte Gipfel der Kurve, mindestens 0,1 über dem Mittel ihrer
+  Nachbarn. Neue Spalte „Treffer“ (Bilder mit Raster). Unter 50 % Treffern kennzeichnet das Skript
+  seine Empfehlung als nicht belastbar.
+- **Ergebnis:** Raster in 14 von 90 Rohbildern (Wiese 1, Wald 6, Feld 7 von je 30) und in 1 von 12
+  Bildern des Probelaufs von 14:50, Blockgrößen 2 bis 8 px. Die SDXL-Bilder haben also kein
+  durchgehendes Pixelraster, die Ausschnittgröße folgt dem Inhalt (512 px).
+
+### Notebook und Skripte
+
+- **Parameter:** neuer Block „Ausschneiden“ mit `CROP_CELLS`, `CROP_SIZE`, `CROPS_PER_CLASS`,
+  `SUBJECT_CLASSES` und `PIXEL_GRID_SAMPLE`.
+- **Abschnitt 3** ist jetzt dreigeteilt: 3a misst das Pixelraster, 3b schneidet aus (mit
+  Vorschau: Rohbild mit gelben Rahmen und die Ausschnitte), 3c rechnet in Waben um. 3c löscht vorher
+  Sprites, zu denen es kein Eingangsbild mehr gibt, damit Waben aus ganzen Rohbildern und aus
+  Ausschnitten nicht gemischt im Datensatz landen.
+- **Probelauf (2a)** schneidet mit `CROP_CELLS` ebenfalls aus und zeigt je Rohbild die Ausschnitte
+  und ihre fertigen Waben. `params.json` hält die Einstellungen fürs Ausschneiden fest.
+- **Kuratieren:** Rejects treffen die Ausschnitte statt der Rohbilder. Ein Rohbild hat noch andere,
+  gute Ausschnitte. `curate_tiles.py apply` verschiebt dafür jetzt nach Dateinamen statt nach
+  Position. Mit Position hätte es in `dataset_raw` falsche Rohbilder verschoben.
+- **Übersicht:** neue Spalte „Ausschnitte“. Die Klassen im LoRA-Export wurden bisher aus dem
+  Dateinamen bis zum letzten `_` gelesen, bei `wiese_01000_c2.png` wäre das `wiese_01000` gewesen.
+- README: Ablauf um „Zellen ausschneiden“ ergänzt. Die veraltete Angabe „220 Bilder je Klasse“
+  korrigiert, das Skript erzeugt seit dem 09.11. 1000.
+
+### Haus-Ausschnitt passend zur Wabe
+
+Im Probelauf von 15:48 waren Wiese, Wald und Feld gut, aber beim Haus schnitt der 512er Ausschnitt
+jedes Mal wichtige Teile ab: Das große Holzhaus (haus_07000) war breiter als die Wabe, im Dorfbild
+(haus_07001) lag der Ausschnitt mit den meisten Kanten zwischen zwei Häusern, und beim dritten
+schnitt die Wabe das Dach seitlich ab. Wunsch: Ausschnitt eventuell größer machen.
+
+Neu in `crop_cells.py` (`subject_box`):
+
+1. **Gebäude finden:** Auf 256 px verkleinern, alles was nicht nach Gras aussieht ist Kandidat.
+   Gemessen an den Probebildern: Strohdächer haben einen Farbton von 25 bis 45°, Gras im aktuellen
+   Stil 75 bis 100°, olivgrünes Gras älterer Läufe ca. 65°. Eine feste Grenze bei 47° hat
+   Strohdächer als Gras gezählt (dann gewann ein Schild in der Ecke). Die Grenze liegt jetzt 20°
+   unter dem vorherrschenden Farbton des Bilds, zwischen 40 und 65°.
+2. **Schmales entfernen:** Öffnen mit 13 px (ca. 50 px im Rohbild) entfernt Wege, Zäune, Blumen.
+   Mit 9 px hingen Wege oft noch am Haus und machten den Ausschnitt eine Stufe größer. Weil das
+   Öffnen Dachspitzen und Schornsteine abrundet, wird das Rechteck danach im ungeöffneten Bild in
+   der Nähe der Fläche nachgeschärft.
+3. **Größe passend zur Wabe:** Der Ausschnitt wächst ab 512 px in 128er-Stufen bis 1024 px, bis
+   das Rechteck mit 5 % Rand ganz in die Wabe passt, nicht nur ins Quadrat. Die Wabe schneidet oben
+   und unten die Ecken ab, ein breites Haus braucht deshalb deutlich mehr als seine eigene Breite.
+4. **Mehrere Häuser:** Es gewinnt das, das seinen Ausschnitt am meisten füllt. Zuerst gewann das
+   größte, im Dorfbild lag das aber mit seinem Weg am Bildrand, und der Ausschnitt wurde das ganze
+   Bild.
+5. **Kein Gebäude gefunden:** wie früher die Position mit den meisten Kanten.
+
+Ergebnis an allen 25 Haus-Bildern der Probeläufe (ca. 0,06 s je Bild): Die 9 Bilder vom
+10.11.2026 bekommen 512 bis 896 px, das Haus steht jedes Mal ganz in der Wabe. Die alten Bilder
+mit Hof und Mauer bekommen meist 1024 px, weil die Mauer mitzählt. Vergleichsbild im Scratchpad
+(`haus_alt_gegen_neu.png`).
+
+**Methodik:** Beim Haus fasst ein Sprite-Pixel jetzt 8×8 bis 16×16 Pixel des Rohbilds zusammen, je
+nach Gebäudegröße. Der Maßstab schwankt also innerhalb der Klasse, die anderen Klassen bleiben bei
+8×8.
+
+Notebook: Die Kontrollbilder (2a, 3b) zeigen zusätzlich zum gelben Rahmen die Wabe in Türkis.
+`params.json` hält die Einstellungen der Suche fest. Die Einrichtung lädt `crop_cells.py` neu,
+Änderungen wirken ohne Kernel-Neustart.
 
 ---
 
@@ -427,4 +561,10 @@ Vor der Massenproduktion nur 3 Bilder pro Klasse erzeugen und ansehen.
 - [ ] Lizenzen der Modelle in der Arbeit dokumentieren (Juggernaut XL verlangt Namensnennung)
 - [ ] Ersten Probelauf mit echtem SDXL im Notebook machen, CFG 5,5 gegen 7 vergleichen
 - [ ] Menge festlegen: für 600 + 200 Sprites je Klasse etwa 1000 Rohbilder je Klasse erzeugen
-- [ ] Train/Val-Split und Datenstufen-Listen wie in SpriteGenLM, falls die SDXL-Daten trainiert werden
+- [ ] Train/Val-Split und Datenstufen-Listen wie in SpriteGenLM, falls die SDXL-Daten trainiert werden.
+      Mit Ausschnitten nach Rohbild gruppieren (`crop_sources.json`)
+- [x] Die 2071 Rohbilder mit den alten Prompts archiviert (10.11.2026, siehe oben)
+- [ ] Menge mit Ausschnitten neu festlegen: 1000 Rohbilder ergeben bei Wiese, Wald und Feld 4000
+      Sprites, beim Haus 1000. Für gleich große Klassen reichen bei den flächigen Klassen etwa 250
+      Rohbilder
+- [ ] Ausschneiden im Forschungsdesign nachtragen (Datenaufbereitung, Split nach Rohbild)

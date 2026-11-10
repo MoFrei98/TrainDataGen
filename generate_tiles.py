@@ -70,19 +70,33 @@ SEAMLESS_CLASSES = ["wiese", "wald", "feld", "haus"]
 # center_on_subject). Bei nahtlosen Bildern entsteht dadurch keine Kante.
 CENTER_CLASSES = ["haus"]
 
-# Das fertige Sprite hat 64x64 px, ein Sprite-Pixel entspricht 16x16 px des Rohbilds.
+# Das fertige Sprite hat 64x64 px. Aus 512er Ausschnitten (crop_cells.py) entspricht ein
+# Sprite-Pixel 8x8 px des Rohbilds, aus dem ganzen 1024er Bild 16x16 px.
 # Details müssen also groß genug sein, um ein paar Sprite-Pixel zu füllen, und alles
 # Wichtige gehört in die Mitte: Die Wabe schneidet links, rechts und an den Ecken ab.
-# Lichtstimmung neutral halten: Juggernaut XL macht aus "sunlight" oder "shadows" sonst dunkle
-# Bilder mit Lichtstrahlen. Pflanzen im Feld nicht als "weeds" beschreiben, das LoRA setzt sie
-# sonst als rechteckige Rasenstücke ins Feld. Keine Mohnblumen im Feld, das LoRA übertreibt sie.
-# Gemeinsamer Negativprompt für alle Klassen. Was nur eine Klasse betrifft (z.B. "path" beim Wald,
-# das bei Häusern stören würde), steht im Negativteil der Klasse. Zusammen höchstens 77 Tokens.
+# Pflanzen im Feld nicht als "weeds" beschreiben, das LoRA setzt sie sonst als rechteckige
+# Rasenstücke ins Feld. Keine Mohnblumen im Feld, das LoRA übertreibt sie.
+# Prompts, Negativprompts und Stil-Anker wie in der Parameterzelle von workflow.ipynb (Stand
+# 10.11.2026). Notebook und full_run.py setzen ihre Werte ohnehin selbst.
+# Gemeinsamer Negativprompt für alle Klassen. "flat colors" steht nicht mehr drin, weil Pixel-Art
+# von flächigen Farben lebt, "soft gradient, airbrushed" hält trotzdem den gemalten Look fern.
+# Was nur eine Klasse betrifft (z.B. "path" beim Wald, das bei Häusern stören würde), steht im
+# Negativteil der Klasse. Zusammen höchstens 77 Tokens.
 NEGATIVE_PROMPT = (
-    "blurry, smooth shading, photo, photorealistic, 3d render, isometric, "
-    "watermark, low quality, character, person, cartoon, flat colors, "
+    "blurry, smooth shading, soft gradient, airbrushed, photo, photorealistic, "
+    "3d render, isometric, watermark, low quality, character, person, cartoon, "
     "dramatic lighting, light rays, dark"
 )
+
+# Fester Stil-Anker und eine Lichtbeschreibung für alle Klassen, build_prompt hängt beides an jeden
+# Prompt. Kein "sunlight" oder "shadows": Juggernaut XL macht daraus dunkle Bilder mit Lichtstrahlen.
+STYLE_ANCHOR = "flat color shading, hard pixel edges, limited color palette, crisp pixel art"
+LIGHTING = "soft natural daylight, even lighting"
+
+
+def build_prompt(ground: str, accent: str) -> str:
+    """Einheitliches Muster: Boden/Textur + Akzent-Objekt(e) + feste Beleuchtung + Stil-Anker."""
+    return ", ".join([LORA_TRIGGER_WORD, "top-down rpg terrain", "seamless", ground, accent, LIGHTING, STYLE_ANCHOR])
 
 
 @dataclass
@@ -101,35 +115,39 @@ class TileClass:
 # gemeinsamen Stil-Tags für Konsistenz über alle Klassen hinweg sorgen.
 # Klassen wie im Forschungsdesign (Nachtrag vom 09.11.2026): Wiese, Wald, Feld, Haus.
 # Die Reihenfolge bestimmt die Seed-Bereiche.
+_ISOLATED = "a single isolated house, no other buildings"   # gegen ganze Dorf-Szenen mit Wegen und Zäunen
+
 CLASSES: list[TileClass] = [
     TileClass("wiese", "Wiese", [
-        "sometile, top-down rpg terrain, seamless, lush grass meadow continuing past the edges, small clusters of wildflowers, clover patches, a few small stones",
-        "sometile, top-down rpg terrain, seamless, short green grass with darker tufts and small daisies, natural light",
-        "sometile, top-down rpg terrain, seamless, meadow with tall grass patches and a few red poppies, soft shadows",
-        "sometile, top-down rpg terrain, seamless, grassy meadow with worn grass patches and scattered pebbles",
+        build_prompt("lush grass meadow", "small clusters of wildflowers and clover patches"),
+        build_prompt("short green grass with darker tufts", "a few small white daisies"),
+        build_prompt("meadow with tall grass patches", "a few red poppies"),
+        build_prompt("grassy meadow with worn grass patches", "a few scattered small stones"),
     ],
         negative="frame, border, stones along the edge, grid, checkerboard, square plots"),
     TileClass("wald", "Wald", [
-        "sometile, top-down rpg terrain, seamless, natural forest, two large oak trees with round leafy crowns, moss and fallen leaves on the ground",
-        "sometile, top-down rpg terrain, seamless, natural forest, several deciduous trees with overlapping irregular crowns, undergrowth and ferns",
-        "sometile, top-down rpg terrain, seamless, natural forest, one big old oak tree, bushes and moss around it, leaf litter",
-        "sometile, top-down rpg terrain, seamless, natural mixed forest, birch and oak crowns seen from above, organic shapes, forest floor",
+        build_prompt("forest floor with moss patches and fallen leaves", "two large oak trees with round leafy crowns"),
+        build_prompt("forest floor with scattered leaf litter", "two birch trees spaced apart with light leafy canopies"),
+        build_prompt("forest floor with ferns and moss", "one large oak tree and a smaller sapling beside it"),
+        build_prompt("forest floor with leaf litter and small mushrooms", "two pine trees with tall narrow crowns"),
     ],
         negative="path, trail, road, fallen log, tree stumps, blocky shapes, square hedges, maze, minecraft, terraria"),
     TileClass("feld", "Feld", [
-        "sometile, top-down rpg terrain, seamless, farmland with soft curved furrows and young green crop plants growing in them",
-        "sometile, top-down rpg terrain, seamless, golden wheat field seen from high above, rows of wheat plants",
-        "sometile, top-down rpg terrain, seamless, vegetable field with leafy cabbages and carrot greens in gently curved rows, dark soil",
-        "sometile, top-down rpg terrain, seamless, harvested field with short stubble rows and a few scattered hay bales",
+        build_prompt("farmland soil with soft curved furrows", "young green crop plants growing in the furrows"),
+        build_prompt("farmland soil with soft curved furrows", "a few patches of golden wheat"),
+        build_prompt("dark tilled soil with gentle furrows", "a loose cluster of leafy cabbages and a few carrot tops"),
+        build_prompt("farmland soil with short stubble rows after harvest", "a couple of small hay bales resting on the field"),
     ],
         negative="poppies, red flowers, red dots, grid, checkerboard, square plots, frame, border"),
     TileClass("haus", "Haus", [
-        "sometile, top-down rpg terrain, seamless, one small cottage, thatched roof, wooden walls, door and window, surrounded by open meadow",
-        "sometile, top-down rpg terrain, seamless, single stone house, red tiled roof, chimney, a few flowers in the surrounding grass",
-        "sometile, top-down rpg terrain, seamless, one wooden house, shingle roof, stacked firewood beside it, open meadow",
-        "sometile, top-down rpg terrain, seamless, small half-timbered house, slate roof, flower boxes, open grass",
+        build_prompt("open grass meadow", f"a small cottage with a thatched roof and wooden walls, {_ISOLATED}"),
+        build_prompt("open grass meadow", "a single stone house with a red tiled roof and a chimney, "
+                                          f"a few flowers in the surrounding grass, {_ISOLATED}"),
+        build_prompt("open grass meadow", f"a wooden house with a shingle roof and a small stack of firewood beside it, {_ISOLATED}"),
+        build_prompt("open grass meadow", f"a small half-timbered house with a slate roof and flower boxes under the windows, {_ISOLATED}"),
     ],
-        negative="fence, wall, fenced yard, enclosure, property border, square plot, frame, border, grid"),
+        negative="fence, wall, fenced yard, enclosure, square plot, frame, border, grid, "
+                 "village, multiple houses, settlement, path, street, road"),
 ]
 
 

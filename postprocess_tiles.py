@@ -5,8 +5,13 @@ Verwandelt die rohen SDXL-Generierungen (1024x1024, "falsches" Pixel-Art-
 Aussehen mit weichen Kanten) in echte, stilkonsistente Pixel-Art-Sprites in
 Wabenform, wie sie das Spiel DorfGen und die Trainer in SpriteGenLM erwarten.
 
+Eingang sind entweder die Ausschnitte aus crop_cells.py (512x512, beim Haus 512
+bis 1024 px; Standard im Notebook, hier per --raw-dir
+F:\\ML\\train_data_gen\\dataset_cropped) oder die ganzen Rohbilder (1024x1024,
+Standard dieses Skripts). Der erste Schritt rechnet alle per BOX auf 128 px.
+
 Pipeline pro Bild:
-  1024x1024 (roh)
+  1024x1024 (roh) bzw. 512x512 bis 1024x1024 (Ausschnitt)
       --BOX-Downsample-->      128x128   (glättet das "Fake-Pixel"-Rauschen
                                            der Diffusion weg, siehe unten)
       --Quantisierung-------->  128x128   (auf EINE gemeinsame Farbpalette

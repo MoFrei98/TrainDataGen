@@ -7,7 +7,8 @@ Die Arbeit vergleicht ein per LoRA feinabgestimmtes Stable Diffusion 1.5 mit ein
 trainierten conditional DCGAN. Dieses Projekt liefert die Daten für beide Modelle:
 
 1. Kandidaten mit **SDXL + Tileset-LoRA** erzeugen,
-2. sie in echte Pixel-Art-Sprites (**64×64, Wabenform**) mit **einer gemeinsamen Farbpalette** umrechnen,
+2. aus jedem Kandidaten **einzelne Zellen ausschneiden** und sie in echte Pixel-Art-Sprites
+   (**64×64, Wabenform**) mit **einer gemeinsamen Farbpalette** umrechnen,
 3. Fehlgriffe per **Contact-Sheet** aussortieren,
 4. daraus **einen Datensatz für beide Modelle** bauen, im Format von SpriteGenLM
    (`data/hex/train/<klasse>/`), dazu einen **512-px-Export mit Captions** für andere LoRA-Trainer.
@@ -34,6 +35,9 @@ Alle Pfade relativ zum Datenordner `F:\ML\train_data_gen`:
 
 ```
 generate_tiles.py        ->  dataset_raw/<klasse>/*.png         (1024x1024, roh)
+measure_pixel_grid.py    ->  nur Ausgabe: Pixelraster der Rohbilder, Vorschlag für die Ausschnittgröße
+crop_cells.py            ->  dataset_cropped/<klasse>/*_c<n>.png (512x512-Ausschnitte)
+                             dataset_cropped/crop_sources.json  (Ausschnitt -> Rohbild)
 postprocess_tiles.py     ->  dataset_128/<klasse>/*.png         (128x128, Palette angewendet)
                              dataset_64/<klasse>/*.png          (64x64, Wabe, RGBA)
                              shared_palette_preview.png + shared_palette.json
@@ -49,6 +53,8 @@ organize_dataset.py      ->  hex_dataset/<klasse>/*.png         (64x64-Waben, f�
 |---|---|---|
 | `generate_tiles.py` | Rohbilder pro Klasse mit SDXL + LoRA, feste Seeds | ja |
 | `full_run.py` | voller Lauf mit den Einstellungen aus dem Notebook, pausier- und fortsetzbar | ja |
+| `measure_pixel_grid.py` | prüft, ob die Rohbilder ein regelmäßiges Pixelraster haben, schlägt eine Ausschnittgröße vor | nein |
+| `crop_cells.py` | schneidet einzelne Zellen aus den Rohbildern (Haus: ein Ausschnitt, in dessen Wabe das ganze Gebäude passt) | nein |
 | `postprocess_tiles.py` | BOX-Downsample, gemeinsame Palette, Nearest-Downscale, Wabenmaske | nein |
 | `curate_tiles.py` | Contact-Sheets erzeugen und Rejects in allen Auflösungen aussortieren | nein |
 | `organize_dataset.py` | Datensatz für beide Modelle und LoRA-Export bauen | nein |
@@ -66,6 +72,8 @@ Anfang. Das Notebook ruft die Funktionen der Skripte auf und ergänzt:
 - **Fortsetzen** nach Abbruch: vollständige Klassen werden übersprungen,
 - **Schutz vor gemischten Läufen**: Liegen in `dataset_raw/` schon Bilder aus einem Lauf mit anderen
   Prompts oder Einstellungen, bricht der volle Lauf ab, statt alte und neue Bilder zu mischen,
+- **Ausschneiden** (`CROP_CELLS`) mit Vorschau: Rohbild mit den Ausschnitten als gelbe Rahmen, im
+  Probelauf auch gleich die fertigen Waben je Ausschnitt,
 - **Palette** als Farbfeld und als Hex-Liste (`shared_palette.json`),
 - **Schutz vor doppeltem Aussortieren**: Rejects werden nur angewendet, solange die Ordner zum
   Contact-Sheet passen, die aussortierten Dateien landen in `rejects_applied_<Zeit>.json`,
@@ -167,7 +175,7 @@ Alternativ das Skript direkt mit seinen eigenen Standardwerten (ohne Protokoll, 
 python generate_tiles.py
 ```
 
-Standard: Wiese, Wald, Feld, Haus mit je 220 Bildern (Puffer für 15 bis 30 % Ausschuss), 1024 px,
+Standard: Wiese, Wald, Feld, Haus mit je 1000 Bildern (Puffer für 15 bis 30 % Ausschuss), 1024 px,
 30 Schritte, CFG 6.5, LoRA-Stärke 0.8. Jedes Bild hat einen eigenen Seed, die Seed-Bereiche der
 Klassen sind getrennt, der Lauf ist damit reproduzierbar. Nur einzelne Klassen oder weniger Bilder:
 
@@ -175,22 +183,56 @@ Klassen sind getrennt, der Lauf ist damit reproduzierbar. Nur einzelne Klassen o
 python generate_tiles.py --classes wald haus --num-per-class 20
 ```
 
-Klassen, Prompts und Negativprompt stehen in `CLASSES` und `NEGATIVE_PROMPT` in `generate_tiles.py`.
+Klassen, Prompts und Negativprompt stehen in `CLASSES` und `NEGATIVE_PROMPT` in `generate_tiles.py`,
+genauso wie in der Parameterzelle des Notebooks (`build_prompt` mit `STYLE_ANCHOR` und `LIGHTING`).
 Das Forschungsdesign sieht 600 Trainings- und 200 Validierungssprites je Klasse vor, mit Ausschuss
 also etwa 1000 Rohbilder je Klasse.
 
-### 2. In Pixel-Art umrechnen
+### 2. Zellen ausschneiden
 
 ```bash
-python postprocess_tiles.py
+python measure_pixel_grid.py
 ```
 
-Pro Bild: 1024 → 128 per BOX (mittelt das unregelmäßige „Fake-Pixel“-Raster der Diffusion
-heraus), Quantisierung auf eine gemeinsame Palette ohne Dithering, 128 → 64 per Nearest Neighbor,
+```bash
+python crop_cells.py
+```
+
+`measure_pixel_grid.py` prüft, ob die Rohbilder ein regelmäßiges „Fake-Pixel“-Raster haben, und
+schlägt dann eine Ausschnittgröße vor, bei der ein Sprite-Pixel genau einen Fake-Pixel trifft. Die
+Spalte „Treffer“ zeigt, in wie vielen Bildern ein Raster zu finden war. Am 10.11.2026 waren es 14
+von 90, die Rohbilder haben also kein durchgehendes Raster, und die Ausschnittgröße richtet sich
+nach dem Inhalt.
+
+`crop_cells.py` schneidet aus jedem Rohbild Ausschnitte von 512 px nach `dataset_cropped/<klasse>/`:
+bei Wiese, Wald und Feld die vier Quadranten, beim Haus einen ums Gebäude. Der Haus-Ausschnitt wächst
+in 128er-Stufen bis 1024 px, bis das Gebäude ganz in die Wabe passt (siehe Designentscheidungen).
+Findet die Suche kein Gebäude, nimmt sie von 9 Positionen die mit den meisten Kanten. Am Ende
+steht, wie viele Haus-Ausschnitte welche Größe haben. Ein Ausschnitt heißt `<rohbild>_c<nummer>.png`, die
+Zuordnung steht zusätzlich in `dataset_cropped/crop_sources.json`. Optionen: `--crop-size`,
+`--crops` (für alle flächigen Klassen), `--only`, `--raw-dir`, `--out-dir`. Vor dem Schneiden
+löscht das Skript die alten Ausschnitte der Klasse, Ausschnitte in `_rejected/` bleiben dort.
+
+> **Methodik:** Ausschnitte aus demselben Rohbild sind stark korreliert. Beim Aufteilen in Training
+> und Validierung gehören alle Ausschnitte eines Rohbilds in denselben Split.
+
+Wer ohne Ausschneiden arbeiten will, lässt den Schritt weg und rechnet im nächsten Schritt die
+ganzen Rohbilder um (im Notebook `CROP_CELLS = False`).
+
+### 3. In Pixel-Art umrechnen
+
+```bash
+python postprocess_tiles.py --raw-dir F:\ML\train_data_gen\dataset_cropped
+```
+
+Ohne `--raw-dir` nimmt das Skript die ganzen Rohbilder aus `dataset_raw/`.
+
+Pro Bild: Ausschnitt (512 px) oder Rohbild (1024 px) → 128 per BOX (mittelt das unregelmäßige
+„Fake-Pixel“-Raster der Diffusion heraus), Quantisierung auf eine gemeinsame Palette ohne Dithering, 128 → 64 per Nearest Neighbor,
 dann die Wabenmaske. Die Wabe hat die Spitze oben und ist 64 px hoch und 55,4 px breit, 2764 von
 4096 Pixeln gehören dazu. Außerhalb ist das Sprite durchsichtig und magenta (255, 0, 255), genau wie
 in SpriteGenLM und im Spiel. Die Palette (Standard 32 Farben, Median Cut) entsteht aus einer festen
-Stichprobe von 60 Rohbildern über alle Klassen und wird als Farbfeld (`shared_palette_preview.png`)
+Stichprobe von 60 Eingangsbildern über alle Klassen und wird als Farbfeld (`shared_palette_preview.png`)
 und Hex-Liste (`shared_palette.json`) gespeichert.
 
 Optionen: `--palette-colors`, `--palette-sample`, `--raw-dir`, `--out-mid`, `--out-final`, `--no-hex`.
@@ -198,7 +240,7 @@ Optionen: `--palette-colors`, `--palette-sample`, `--raw-dir`, `--out-mid`, `--o
 Die Palette erst berechnen, wenn alle Klassen erzeugt sind. Sonst passt sie nur zu den Klassen,
 die schon da sind.
 
-### 3. Kuratieren
+### 4. Kuratieren
 
 Contact-Sheets aus den fertigen Waben erzeugen (ein nummeriertes Raster pro Klasse). So sieht man,
 was die Maske abschneidet:
@@ -223,8 +265,10 @@ Rejects in allen Auflösungen anwenden. Nichts wird gelöscht, die Dateien lande
 python curate_tiles.py apply
 ```
 
-Standard sind `rejects.txt` und die Ordner `dataset_64`, `dataset_128` und `dataset_raw` im
-Datenordner, andere per `--rejects` und `--dirs`.
+Standard sind `rejects.txt` und die Ordner `dataset_64`, `dataset_128`, `dataset_cropped` und
+`dataset_raw` im Datenordner, andere per `--rejects` und `--dirs`. Die Indizes beziehen sich auf den
+ersten Ordner (den des Contact-Sheets), verschoben wird nach Dateinamen. Mit Ausschnitten trifft das
+den Ausschnitt in `dataset_cropped`. Das Rohbild bleibt liegen, es hat noch andere Ausschnitte.
 
 > **Achtung:** Die Indizes beziehen sich auf die Dateiliste zum Zeitpunkt des Sheets. `apply` pro
 > Sheet nur **einmal** ausführen. Danach verschieben sich die Indizes, für eine zweite Runde zuerst
@@ -233,7 +277,7 @@ Datenordner, andere per `--rejects` und `--dirs`.
 `rejects.txt` und die Protokolle `rejects_applied_<Zeit>.json` (Notebook) liegen bei den Daten auf F:.
 Sie gehören zur Methodik, also beim Abschluss eines Datensatzes mitsichern.
 
-### 4. Datensätze bauen
+### 5. Datensätze bauen
 
 ```bash
 python organize_dataset.py
@@ -261,9 +305,32 @@ genau wie das GAN über sein Label.
   sie aber nicht. Das gehört als Limitation in die Methodik.
 - **Erzeugen in 1024 px.** SDXL ist auf 1024×1024 trainiert und liefert nur dort gute Bilder.
   Direkt 64 px geht nicht, SDXL rechnet intern mit einem Achtel der Auflösung.
-- **Details im Maßstab des Sprites.** Ein Sprite-Pixel fasst 16×16 Pixel des Rohbilds zusammen.
-  Die Prompts verlangen deshalb wenige, große Motive (z.B. 1 bis 3 Bäume) mit Details, die ein paar
-  Sprite-Pixel füllen, und halten Wichtiges in der Mitte, weil die Wabe die Ränder abschneidet.
+- **Ausschneiden statt Stauchen** (10.11.2026). Das SomeTile-LoRA ist auf Tileset-Blätter und
+  Top-down-Karten trainiert. Ein 1024er Bild ist deshalb ein kleiner Kartenausschnitt aus vielen
+  quadratischen Zellen, mit Wegen, Beeten und sichtbaren Zellkanten. Diese Struktur ist der Inhalt,
+  den das LoRA gelernt hat, ein Negativprompt hält sie kaum auf. `crop_cells.py` schneidet deshalb
+  einzelne Zellen aus. Kartenraster und Rand landen nicht mehr im Sprite, der Detailmaßstab stimmt
+  besser (siehe nächster Punkt), und aus einem Rohbild werden bis zu vier Sprites. Weil diese
+  Ausschnitte korreliert sind, dürfen sie nicht auf Training und Validierung verteilt werden.
+- **Details im Maßstab des Sprites.** Mit 512er Ausschnitten fasst ein Sprite-Pixel 8×8 Pixel des
+  Rohbilds zusammen, aus dem ganzen 1024er Bild wären es 16×16. Die Prompts verlangen trotzdem
+  wenige, große Motive (z.B. 1 bis 3 Bäume) mit Details, die ein paar Sprite-Pixel füllen, und halten
+  Wichtiges in der Mitte, weil die Wabe die Ränder abschneidet.
+- **Haus-Ausschnitt passend zur Wabe** (10.11.2026). Ein fester 512er Ausschnitt hat große Häuser
+  abgeschnitten, und die Suche nach den meisten Kanten landete bei mehreren Häusern oft zwischen
+  zweien. Jetzt sucht `crop_cells.subject_box` das Gebäude: Was nicht nach Gras aussieht, ist
+  Kandidat. Die Grasgrenze richtet sich nach dem vorherrschenden Farbton des Bilds, weil Strohdächer
+  (25 bis 45°) und Gras (75 bis 100°, älteres Olivgras ca. 65°) sonst ineinanderlaufen. Öffnen mit
+  ca. 50 px entfernt Wege, Zäune und Blumen. Der Ausschnitt wächst dann in 128er-Stufen
+  (512 → 128 bis 1024 → 128 bleiben ganzzahlig), bis das Gebäude mit 5 % Rand in die Wabe passt.
+  Bei mehreren Häusern gewinnt das, das seinen Ausschnitt am meisten füllt. Folge für die Methodik:
+  Beim Haus fasst ein Sprite-Pixel je nach Gebäudegröße 8×8 bis 16×16 Pixel des Rohbilds zusammen,
+  der Maßstab schwankt also innerhalb der Klasse. Bei den 9 Haus-Bildern der Probeläufe vom
+  10.11.2026 lagen die Größen zwischen 512 und 896 px. Bei älteren Bildern mit Hof und Mauer zählt
+  die Mauer mit, dort wird es meist das ganze Bild.
+- **Kein festes Pixelraster.** `measure_pixel_grid.py` fand am 10.11.2026 nur in 14 von 90
+  Rohbildern ein regelmäßiges Raster, mit Blockgrößen zwischen 2 und 8 px. Die Ausschnittgröße
+  folgt deshalb dem Inhalt: 512 px ergibt vier Quadranten und bleibt mit 512 → 128 → 64 ganzzahlig.
 - **Kein Rahmen, kein Gitter.** Das Tileset-LoRA macht aus flächigen Motiven gern eine einzelne
   Kachel mit Rand (Steinmauer um Wiesen, Baumring um Wald) und setzt Pflanzen als rechteckige
   Rasenstücke ein. Gegenmittel:
@@ -277,11 +344,18 @@ genau wie das GAN über sein Label.
     Karottengrün statt „weeds“, keine Mohnblumen im Feld.
   - Negativbegriffe **pro Klasse** (`negative` in `TileClass`, `CLASS_NEGATIVE` im Notebook):
     Wald gegen Wege, Baumstümpfe und eckige Minecraft-/Terraria-Formen, Feld gegen rote Blumen und
-    Gitter, Haus gegen Zaun, Mauer und Grundstücksrand. So stört z.B. „path“ beim Wald nicht die
-    Häuser.
-- **Licht neutral halten.** „sunlight“, „shadows“ oder „dappled sunlight“ führen bei Juggernaut XL
-  zu dunklen Bildern mit Lichtstrahlen. Die Prompts sagen „bright daylight“, der Negativprompt
-  schließt dramatisches Licht, Lichtstrahlen und Dunkelheit aus.
+    Gitter, Haus gegen Zaun, Mauer, Grundstücksrand, Dorf und Wege. So wirkt z.B. „blocky shapes“
+    nur beim Wald.
+  - Ausschneiden (siehe oben) schneidet einen verbliebenen Rand ohnehin weg.
+- **Ein Prompt-Muster, ein Licht, ein Stil-Anker** (10.11.2026). `build_prompt` setzt jeden Prompt
+  gleich zusammen: Boden oder Textur, ein bis zwei benannte Objekte, dieselbe Lichtbeschreibung für
+  alle Klassen (`LIGHTING`, „soft natural daylight, even lighting“) und derselbe Stil-Anker
+  (`STYLE_ANCHOR`, „flat color shading, hard pixel edges, limited color palette, crisp pixel art“).
+  Vorher war mal ein einzelnes Hauptmotiv beschrieben, mal nur eine Fläche, und das Licht wechselte.
+  „sunlight“, „shadows“ oder „dappled sunlight“ führen bei Juggernaut XL zu dunklen Bildern mit
+  Lichtstrahlen, der Negativprompt schließt dramatisches Licht, Lichtstrahlen und Dunkelheit aus.
+  „flat colors“ steht nicht mehr im Negativprompt, weil Pixel-Art von flächigen Farben lebt. Gegen
+  den gemalten Look stehen dort jetzt „soft gradient, airbrushed“.
 - **Höchstens 77 Tokens.** SDXL liest pro Prompt nur 77 Tokens und schneidet den Rest still ab.
   Prompts und Negativprompt bleiben darunter, das Notebook warnt sonst.
 - **BOX vor Nearest.** Die „Pixelblöcke“ von SDXL sind unregelmäßig. Ein direkter Nearest-Downscale
@@ -294,7 +368,8 @@ genau wie das GAN über sein Label.
   (`spritegen/data/hexify.py`): Ein Pixel gehört zur Wabe, sobald es sie mit einer Fläche berührt.
 - **Genauere Raster-Erkennung.** Werkzeuge wie *pixelart-cleaner* oder *pixeldetector* erkennen
   das Pixelraster direkt und liefern schärfere Ergebnisse. Sie sind bewusst nicht eingebunden,
-  pixelart-cleaner unter anderem wegen seiner GPL-3.0-Lizenz.
+  pixelart-cleaner unter anderem wegen seiner GPL-3.0-Lizenz. `measure_pixel_grid.py` nutzt nur
+  dasselbe Prinzip (Autokorrelation der Kanten), der Code ist eigener.
 
 ## Unterschiede zu den Composer-Daten in SpriteGenLM
 
@@ -304,8 +379,8 @@ Format, Größe, Wabe, Hintergrund und Captions sind jetzt gleich. Es bleiben:
 |---|---|---|
 | Datenquelle | SDXL + SomeTile-LoRA | 2×2 LPC-Teile, per Composer zu 64×64 zusammengesetzt |
 | Klassen | Wiese, Wald, Feld, Haus | Forschungsdesign (09.11.2026): dieselben vier. `configs/data.yaml` in SpriteGenLM nennt noch drei |
-| Klassengröße | 220 Rohbilder, minus Ausschuss | 600 Training + 200 Validierung je Klasse |
-| Aufteilung | kein Train/Val-Split, keine Datenstufen-Listen, kein `manifest.csv` | `train/`, `val/`, `levels/`, `manifest.csv` |
+| Klassengröße | 1000 Rohbilder je Klasse, mit Ausschnitten bis zu 4 Sprites je Rohbild (Haus 1), minus Ausschuss | 600 Training + 200 Validierung je Klasse |
+| Aufteilung | kein Train/Val-Split, keine Datenstufen-Listen, kein `manifest.csv`. Bei einem Split nach Rohbild gruppieren | `train/`, `val/`, `levels/`, `manifest.csv` |
 
 Welche Rolle die SDXL-Daten neben den Composer-Sprites spielen, ist offen (siehe Forschungsdesign,
 Nachträge vom 05.11. und 09.11.2026).
