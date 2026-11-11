@@ -21,7 +21,9 @@ gleich vier Dinge auf einmal:
      weggeschnitten statt auf 64 px zusammengequetscht.
   2. Der Rahmen am Bildrand (Steinmauer, Baumring, Zaun), gegen den bisher der
      Seamless-Modus nötig war, wird ebenfalls einfach weggeschnitten.
-     -> SEAMLESS_CLASSES kann leer bleiben.
+     -> SEAMLESS_CLASSES kann leer bleiben. Beim Haus hilft er trotzdem:
+     Bei nahtlos erzeugten Bildern darf der Ausschnitt über den Bildrand
+     umbrechen, ein Haus am Rand bekommt dann keinen Riesenausschnitt.
   3. Der Detailmaßstab stimmt wieder: bei 512er Ausschnitt fasst ein
      Sprite-Pixel 8x8 statt 16x16 Quellpixel zusammen. Beim Haus wächst der
      Ausschnitt mit dem Gebäude (512 bis 1024 px), damit es ganz in die Wabe
@@ -167,9 +169,18 @@ def _filtered(mask: np.ndarray, filter_class, size: int) -> np.ndarray:
     return np.asarray(img) > 127
 
 
-def _label(mask: np.ndarray) -> tuple[np.ndarray, list[int]]:
+def _opened(mask: np.ndarray, size: int, wrap: bool) -> np.ndarray:
+    """Öffnen: erst schrumpfen, dann wachsen. Bei wrap über den Bildrand hinweg."""
+    pad = size if wrap else 0
+    padded = np.pad(mask, pad, mode="wrap") if wrap else mask
+    out = _filtered(_filtered(padded, ImageFilter.MinFilter, size), ImageFilter.MaxFilter, size)
+    return out[pad:pad + mask.shape[0], pad:pad + mask.shape[1]] if wrap else out
+
+
+def _label(mask: np.ndarray, wrap: bool = False) -> tuple[np.ndarray, list[int]]:
     """Zusammenhängende Flächen (4er-Nachbarschaft) nummerieren. Gibt Nummern und Flächen zurück,
-    Fläche k gehört zu Nummer k (Nummer 0 ist Hintergrund)."""
+    Fläche k gehört zu Nummer k (Nummer 0 ist Hintergrund). Bei wrap hängen gegenüberliegende
+    Ränder zusammen, ein Haus, das oben hinaus- und unten hereinragt, ist dann eine Fläche."""
     rows = mask.tolist()
     h, w = mask.shape
     labels = [[0] * w for _ in range(h)]
@@ -185,11 +196,56 @@ def _label(mask: np.ndarray) -> tuple[np.ndarray, list[int]]:
             y, x = queue.popleft()
             area += 1
             for ny, nx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
-                if 0 <= ny < h and 0 <= nx < w and rows[ny][nx] and not labels[ny][nx]:
+                if wrap:
+                    ny, nx = ny % h, nx % w
+                elif not (0 <= ny < h and 0 <= nx < w):
+                    continue
+                if rows[ny][nx] and not labels[ny][nx]:
                     labels[ny][nx] = k
                     queue.append((ny, nx))
         areas.append(area)
     return np.array(labels, dtype=np.int32), areas
+
+
+def _circular_center(coords: np.ndarray, period: int) -> float:
+    """Mitte von Koordinaten auf einem Ring (Kreismittelwert), wie center_on_subject."""
+    angles = 2 * np.pi * coords / period
+    return float(np.angle(np.exp(1j * angles).sum()) % (2 * np.pi) * period / (2 * np.pi))
+
+
+def seamless_classes(folder: Path) -> set[str]:
+    """Klassen, die laut Protokoll im Nahtlos-Modus erzeugt wurden.
+
+    Liest params.json (Probelauf) und alle generation_params_*.json (voller Lauf) im Ordner. Eine
+    Klasse zählt nur, wenn alle Protokolle sie als nahtlos führen. Ohne Protokoll: keine.
+    """
+    logs = sorted(folder.glob("generation_params_*.json"))
+    if (folder / "params.json").exists():
+        logs.append(folder / "params.json")
+    found = None
+    for log in logs:
+        try:
+            classes = set(json.loads(log.read_text(encoding="utf-8")).get("seamless_classes") or [])
+        except (OSError, ValueError):
+            classes = set()
+        found = classes if found is None else found & classes
+    return found or set()
+
+
+def wraps(class_dir: Path) -> bool:
+    """Darf ein Ausschnitt aus diesem Klassenordner über den Bildrand umbrechen?"""
+    return class_dir.name in seamless_classes(class_dir.parent)
+
+
+def crop_image(img: Image.Image, box: tuple[int, int, int, int]) -> Image.Image:
+    """Ausschnitt wie img.crop. Ragt die Box über den Rand, wird umgebrochen: Was rechts hinausragt,
+    kommt von links (nur bei nahtlosen Bildern sinnvoll, siehe wraps)."""
+    left, top, right, bottom = box
+    w, h = img.size
+    if left >= 0 and top >= 0 and right <= w and bottom <= h:
+        return img.crop(box)
+    a = np.asarray(img)
+    return Image.fromarray(a[np.ix_(np.arange(top, bottom) % h, np.arange(left, right) % w)])
 
 
 def fits_hex(rect: tuple[float, float, float, float], cx: float, cy: float, size: int) -> bool:
@@ -204,7 +260,7 @@ def fits_hex(rect: tuple[float, float, float, float], cx: float, cy: float, size
     return True
 
 
-def subject_box(img: Image.Image, min_size: int) -> tuple[int, int, int, int] | None:
+def subject_box(img: Image.Image, min_size: int, wrap: bool = False) -> tuple[int, int, int, int] | None:
     """Ausschnitt, in dessen Wabe ein Gebäude ganz hineinpasst, oder None, wenn keins gefunden wurde.
 
     1. Auf SEARCH_SIZE verkleinern, alles was nicht nach Gras aussieht ist Kandidat.
@@ -212,15 +268,20 @@ def subject_box(img: Image.Image, min_size: int) -> tuple[int, int, int, int] | 
     3. Jede genügend große zusammenhängende Fläche ist ein Gebäude. Ihr Rechteck wird im ungeöffneten
        Bild nachgeschärft, weil das Öffnen Dachspitzen und Schornsteine abrundet.
     4. Der Ausschnitt wächst ab `min_size` in SUBJECT_STEP-Stufen, bis das Rechteck samt Rand in die
-       Wabe passt. Er bleibt im Bild; liegt das Gebäude am Rand, wird er entsprechend größer.
+       Wabe passt.
     5. Bei mehreren Gebäuden gewinnt das, das seinen Ausschnitt am meisten füllt, also am Ende am
        größten und ganz im Sprite steht.
+
+    Ohne wrap bleibt der Ausschnitt im Bild; liegt das Gebäude am Rand, muss er entsprechend wachsen
+    (im vollen Lauf vom 11.11.2026 bei 138 von 1000 Häusern bis aufs ganze Bild). Mit wrap (nahtlose
+    Bilder) sitzt das Gebäude immer mittig, die Box darf dann über den Rand ragen, crop_image bricht
+    sie um. Links und oben liegen dabei immer innerhalb des Bilds.
     """
     n = img.size[0]
     small = img.convert("RGB").resize((SEARCH_SIZE, SEARCH_SIZE), Image.BOX)
     not_grass = ~grass_mask(small)
-    solid = _filtered(_filtered(not_grass, ImageFilter.MinFilter, OPEN_SIZE), ImageFilter.MaxFilter, OPEN_SIZE)
-    labels, areas = _label(solid)
+    solid = _opened(not_grass, OPEN_SIZE, wrap)
+    labels, areas = _label(solid, wrap)
     scale = n / SEARCH_SIZE
     sizes = list(range(min_size, n, SUBJECT_STEP)) + [n]
 
@@ -228,32 +289,49 @@ def subject_box(img: Image.Image, min_size: int) -> tuple[int, int, int, int] | 
     for k, area in enumerate(areas):
         if k == 0 or area < SUBJECT_MIN_AREA * SEARCH_SIZE ** 2:
             continue
-        near = _filtered(labels == k, ImageFilter.MaxFilter, OPEN_SIZE) & not_grass
+        component, ground = labels == k, not_grass
+        shift_y = shift_x = 0
+        if wrap:
+            # Fläche in die Mitte rollen, damit sie nicht über den Rand geteilt ist
+            ys, xs = np.nonzero(component)
+            shift_y = SEARCH_SIZE // 2 - round(_circular_center(ys, SEARCH_SIZE))
+            shift_x = SEARCH_SIZE // 2 - round(_circular_center(xs, SEARCH_SIZE))
+            component = np.roll(component, (shift_y, shift_x), axis=(0, 1))
+            ground = np.roll(ground, (shift_y, shift_x), axis=(0, 1))
+        near = _filtered(component, ImageFilter.MaxFilter, OPEN_SIZE) & ground
         ys, xs = np.nonzero(near)
-        x0, y0, x1, y1 = xs.min() * scale, ys.min() * scale, (xs.max() + 1) * scale, (ys.max() + 1) * scale
+        x0, y0 = (xs.min() - shift_x) * scale, (ys.min() - shift_y) * scale
+        x1, y1 = (xs.max() + 1 - shift_x) * scale, (ys.max() + 1 - shift_y) * scale
         mx, my = SUBJECT_MARGIN * (x1 - x0), SUBJECT_MARGIN * (y1 - y0)
         rect = (x0 - mx, y0 - my, x1 + mx, y1 + my)
         bx, by = (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2
         for size in sizes:
-            cx = min(max(bx, size / 2), n - size / 2)
-            cy = min(max(by, size / 2), n - size / 2)
+            if wrap:
+                cx, cy = bx, by
+            else:
+                cx = min(max(bx, size / 2), n - size / 2)
+                cy = min(max(by, size / 2), n - size / 2)
             if fits_hex(rect, cx, cy, size):
                 break
         fill = area * scale ** 2 / size ** 2
         if best is None or fill > best[0]:
             left, top = round(cx - size / 2), round(cy - size / 2)
+            if wrap:
+                left, top = left % n, top % n
             best = (fill, (left, top, left + size, top + size))
     return best[1] if best else None
 
 
-def crop_boxes(img: Image.Image, crop_size: int, crops: int, subject_mode: bool) -> list[tuple[int, int, int, int]]:
+def crop_boxes(img: Image.Image, crop_size: int, crops: int, subject_mode: bool,
+               wrap: bool = False) -> list[tuple[int, int, int, int]]:
     """Alle Ausschnitte eines Rohbilds als (links, oben, rechts, unten).
 
     Bei subject_mode ist crop_size die Mindestgröße; ohne erkanntes Gebäude gilt wie früher der
-    Kandidat mit der höchsten Kantenenergie.
+    Kandidat mit der höchsten Kantenenergie. Mit wrap darf der Gebäude-Ausschnitt über den Rand
+    ragen, dann mit crop_image ausschneiden.
     """
     if subject_mode:
-        return [subject_box(img, crop_size) or best_subject_box(img, crop_size)]
+        return [subject_box(img, crop_size, wrap) or best_subject_box(img, crop_size)]
     return [(x, y, x + crop_size, y + crop_size) for x, y in crop_positions(img.size[0], crop_size, crops)]
 
 
@@ -262,7 +340,11 @@ def crop_name(source: Path, index: int) -> str:
 
 
 def process_class(class_dir: Path, out_dir: Path, crop_size: int,
-                  crops: int, subject_mode: bool) -> dict[str, str]:
+                  crops: int, subject_mode: bool, wrap: bool | None = None) -> dict[str, str]:
+    """Schneidet alle Rohbilder einer Klasse aus. wrap=None: aus den Protokollen im Ordner darüber
+    lesen, ob die Klasse nahtlos erzeugt wurde (siehe wraps)."""
+    if wrap is None:
+        wrap = wraps(class_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     # alte Ausschnitte weg, sonst bleiben z.B. nach --crops 4 -> 2 die Teile _c2/_c3 liegen
     for stale in out_dir.glob("*.png"):
@@ -271,6 +353,7 @@ def process_class(class_dir: Path, out_dir: Path, crop_size: int,
     sources: dict[str, str] = {}
     skipped = 0
     sizes: Counter[int] = Counter()
+    wrapped = 0
 
     images = sorted(class_dir.glob("*.png"))
     for n, path in enumerate(images, start=1):
@@ -283,20 +366,23 @@ def process_class(class_dir: Path, out_dir: Path, crop_size: int,
                 f"CROP_SIZE {crop_size} ist größer als das Bild ({img.size[0]} px): {path}"
             )
 
-        for i, box in enumerate(crop_boxes(img, crop_size, crops, subject_mode)):
+        for i, box in enumerate(crop_boxes(img, crop_size, crops, subject_mode, wrap)):
             name = crop_name(path, i)
             if name in rejected:      # beim Kuratieren aussortiert, nicht zurückholen
                 skipped += 1
                 continue
-            img.crop(box).save(out_dir / name)
+            crop_image(img, box).save(out_dir / name)
             sources[name] = path.name
             sizes[box[2] - box[0]] += 1
+            wrapped += box[2] > img.size[0] or box[3] > img.size[1]
 
         if n % 25 == 0 or n == len(images):
             print(f"  {class_dir.name}: {n}/{len(images)} Rohbilder -> {len(sources)} Ausschnitte", flush=True)
 
     if subject_mode and sizes:
-        print(f"  {class_dir.name}: Ausschnittgrößen " + ", ".join(f"{s} px: {c}" for s, c in sorted(sizes.items())))
+        print(f"  {class_dir.name}: Ausschnittgrößen " + ", ".join(f"{s} px: {c}" for s, c in sorted(sizes.items()))
+              + (f"; {wrapped} über den Bildrand umgebrochen (nahtlos erzeugt)" if wrap else
+                 "; nicht als nahtlos protokolliert, Ausschnitte bleiben im Bild"))
     if skipped:
         print(f"  {class_dir.name}: {skipped} Ausschnitt(e) liegen in _rejected/ und bleiben dort")
     return sources

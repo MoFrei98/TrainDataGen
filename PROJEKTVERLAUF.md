@@ -542,6 +542,71 @@ Notebook: Die Kontrollbilder (2a, 3b) zeigen zusätzlich zum gelben Rahmen die W
 
 ---
 
+## 11.11.2026 – Voller Lauf fertig, Haus-Ausschnitt über den Rand
+
+### Bestandsaufnahme nach dem vollen Lauf
+
+Am Morgen war der Rechner neu gestartet. Die Bestandsaufnahme:
+
+- **Vollständig:** `dataset_raw` enthält 4 × 1000 Rohbilder (Wiese 1,6 GB, Wald 2,0 GB, Feld
+  2,0 GB, Haus 1,8 GB). Jeder Seed ist da, kein PNG ist beschädigt, alle sind 1024 × 1024, keines
+  ist schwarz oder fast einfarbig, keine `.part`-Reste. Der Trockenlauf meldet „Nichts zu tun“.
+- **Ablauf laut Protokollen:**
+  - 10.11. 15:52: erster Start, nach 6 Wiesen beendet (Protokoll noch ohne Status).
+  - 10.11. 18:08 bis 11.11. 01:03 (Commit `1377be9`): Wiese 994, Wald 1000, Feld 173. Mit
+    Strg+C oder einem gleichwertigen Signal beendet, Status „abgebrochen“. Im Ereignisprotokoll
+    steht dazu nichts, also kein Absturz, kein Ruhezustand und kein Neustart.
+  - 11.11. 02:11 bis 06:03: Feld 827, Haus 1000, Status „fertig“.
+  - Alle Protokolle haben dieselben Einstellungen, der Mischschutz hat beide Fortsetzungen
+    durchgelassen.
+- **Tempo:** Im ersten Abschnitt 11,1 bis 12,1 s pro Bild, ab 02:11 nur 7,0 bis 7,5 s.
+  Vermutlich lief am Abend noch etwas anderes auf der Grafikkarte.
+- **Neustart:** Windows Update installierte ab 10.11. 23:27 das Sicherheitsupdate KB5132061 und
+  startete am 11.11. um 07:13 und 07:15 neu (`MoUsoCoreWorker`, „Service Pack (geplant)“). Das
+  war eine gute Stunde nach dem Ende des Laufs. Für künftige Nachtläufe Windows Update aussetzen.
+- **Stichprobe (je 20 Bilder):** Wiese und Feld gleichmäßig. Feld zeigt Getreide, Kohl und
+  grüne Reihen. Der Wald streut am stärksten, einige Bilder zeigen Mauern oder Ruinen, Kandidaten
+  fürs Kuratieren. Haus meist ein einzelnes Haus im Gras, einige Dorfszenen.
+
+### Haus-Ausschnitt bricht über den Rand um
+
+Mit dem Stand vom 10.11. hätten 161 der 1000 Häuser das ganze Bild bekommen (Sprite: kleines Haus,
+viel Gras). Eine Durchsicht zeigte: Meist lag das Haus am Bildrand oder war über den Rand geteilt,
+oben hinaus und unten wieder herein. `center_on_subject` sucht die Mitte der 10 % auffälligsten
+Pixel, und viele weiße Blumen verteilen diese über das ganze Bild. 138 der 161 lagen nur wegen des
+Bildrands so hoch. Die Haus-Bilder sind nahtlos: Der Sprung über den Rand ist im Median so groß
+wie zwischen zwei Nachbarpixeln (Verhältnis 1,08, ohne Nahtlos-Modus 1,7 bis 9,5).
+
+Neu in `crop_cells.py`:
+
+- `seamless_classes`/`wraps` lesen aus `generation_params_*.json` bzw. `params.json`, ob eine
+  Klasse nahtlos erzeugt wurde. Nur dann wird umgebrochen, ohne Protokoll bleibt alles wie bisher.
+- `subject_box(..., wrap=True)`: Öffnen und Flächensuche über den Rand hinweg. Jedes Gebäude wird
+  vor dem Messen in die Mitte gerollt, der Ausschnitt muss nicht mehr im Bild bleiben.
+- `crop_image` schneidet aus und bricht dabei um. Links und oben der Box liegen immer im Bild,
+  rechts und unten dürfen hinausragen.
+
+Ergebnis an den 1000 Häusern (ca. 27 s):
+
+| Größe | bisher | mit Umbrechen |
+|---|---|---|
+| 512 px | 275 | 292 |
+| 640 px | 357 | 391 |
+| 768 px | 164 | 203 |
+| 896 px | 43 | 74 |
+| 1024 px (ganzes Bild) | 161 | 40 |
+
+273 Ausschnitte brechen um. 727 Häuser bleiben gleich, 129 werden kleiner, 11 größer. Die 11
+größeren sind Bilder mit mehreren Häusern: Ein Haus, das am Rand bisher halb fehlte, zählt jetzt
+ganz und füllt seinen Ausschnitt besser. Im Sprite steht weiterhin ein ganzes Haus. Bei den
+bisherigen Ganzbild-Fällen steht das Haus jetzt groß und vollständig im Sprite, in einem Fall
+(haus_07021) hatte die alte Wabe sogar die Dachspitze abgeschnitten.
+
+Notebook: Die Vorschau in 2a und 3b nutzt dieselben Boxen. `show_crop_boxes` zeichnet Rahmen und
+Wabe auch auf der gegenüberliegenden Seite, wenn sie umbrechen.
+
+---
+
 ## Beobachtungen an den Skripten
 
 - **Seeds hängen von der Klassenauswahl ab.** `generate_tiles.py --classes wald` vergibt andere
@@ -568,3 +633,5 @@ Notebook: Die Kontrollbilder (2a, 3b) zeigen zusätzlich zum gelben Rahmen die W
       Sprites, beim Haus 1000. Für gleich große Klassen reichen bei den flächigen Klassen etwa 250
       Rohbilder
 - [ ] Ausschneiden im Forschungsdesign nachtragen (Datenaufbereitung, Split nach Rohbild)
+- [x] Voller Lauf mit den neuen Prompts: 4 × 1000 Rohbilder (11.11.2026, siehe oben)
+- [ ] Abschnitt 3 im Notebook laufen lassen (Ausschneiden, Waben), danach kuratieren

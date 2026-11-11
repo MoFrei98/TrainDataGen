@@ -207,6 +207,8 @@ nach dem Inhalt.
 `crop_cells.py` schneidet aus jedem Rohbild Ausschnitte von 512 px nach `dataset_cropped/<klasse>/`:
 bei Wiese, Wald und Feld die vier Quadranten, beim Haus einen ums Gebäude. Der Haus-Ausschnitt wächst
 in 128er-Stufen bis 1024 px, bis das Gebäude ganz in die Wabe passt (siehe Designentscheidungen).
+Bei nahtlos erzeugten Bildern (steht im Protokoll `generation_params_*.json`) darf er über den
+Bildrand umbrechen, ein Haus am Rand steht dann trotzdem mittig.
 Findet die Suche kein Gebäude, nimmt sie von 9 Positionen die mit den meisten Kanten. Am Ende
 steht, wie viele Haus-Ausschnitte welche Größe haben. Ein Ausschnitt heißt `<rohbild>_c<nummer>.png`, die
 Zuordnung steht zusätzlich in `dataset_cropped/crop_sources.json`. Optionen: `--crop-size`,
@@ -325,9 +327,16 @@ genau wie das GAN über sein Label.
   (512 → 128 bis 1024 → 128 bleiben ganzzahlig), bis das Gebäude mit 5 % Rand in die Wabe passt.
   Bei mehreren Häusern gewinnt das, das seinen Ausschnitt am meisten füllt. Folge für die Methodik:
   Beim Haus fasst ein Sprite-Pixel je nach Gebäudegröße 8×8 bis 16×16 Pixel des Rohbilds zusammen,
-  der Maßstab schwankt also innerhalb der Klasse. Bei den 9 Haus-Bildern der Probeläufe vom
-  10.11.2026 lagen die Größen zwischen 512 und 896 px. Bei älteren Bildern mit Hof und Mauer zählt
-  die Mauer mit, dort wird es meist das ganze Bild.
+  der Maßstab schwankt also innerhalb der Klasse. Bei älteren Bildern mit Hof und Mauer zählt die
+  Mauer mit, dort wird es meist das ganze Bild.
+- **Haus-Ausschnitt bricht über den Rand um** (11.11.2026). Im vollen Lauf lag bei vielen Häusern
+  das Haus am Bildrand oder war über den Rand geteilt: `center_on_subject` rückt bei vielen weißen
+  Blumen nicht das Haus in die Mitte. Ein Ausschnitt, der im Bild bleiben muss, wuchs dann bis aufs
+  ganze Bild (161 von 1000). Weil die Bilder nahtlos sind, darf der Ausschnitt jetzt umbrechen. Die
+  Suche verbindet dafür Flächen über den Rand hinweg und rollt jedes Gebäude vor dem Messen in die
+  Mitte. Größen bei den 1000 Häusern: 512 px 292, 640 px 391, 768 px 203, 896 px 74, ganzes Bild 40;
+  273 Ausschnitte brechen um. Ob eine Klasse nahtlos ist, liest `crop_cells.wraps` aus den
+  Protokollen. Ohne Protokoll bleibt der Ausschnitt im Bild.
 - **Kein festes Pixelraster.** `measure_pixel_grid.py` fand am 10.11.2026 nur in 14 von 90
   Rohbildern ein regelmäßiges Raster, mit Blockgrößen zwischen 2 und 8 px. Die Ausschnittgröße
   folgt deshalb dem Inhalt: 512 px ergibt vier Quadranten und bleibt mit 512 → 128 → 64 ganzzahlig.
@@ -339,7 +348,9 @@ genau wie das GAN über sein Label.
     dazu, und jedes Sprite lässt sich nahtlos mit seiner Umgebung verbinden.
   - **Zentrieren** (`CENTER_CLASSES`, Standard Haus): Im Nahtlos-Modus kennt das Modell keine
     Bildmitte, das Haus kann über den Rand wandern. `center_on_subject` verschiebt das Bild danach
-    zyklisch, bis das Motiv mittig liegt. Bei nahtlosen Bildern entsteht dabei keine Kante.
+    zyklisch, bis das Motiv mittig liegt. Bei nahtlosen Bildern entsteht dabei keine Kante. Viele
+    weiße Blumen lenken es ab, der Haus-Ausschnitt in `crop_cells.py` bricht deshalb zusätzlich
+    über den Rand um (siehe oben).
   - Prompts mit „terrain“ statt „tile“ und „seamless“, Pflanzen im Feld als Getreide, Kohl oder
     Karottengrün statt „weeds“, keine Mohnblumen im Feld.
   - Negativbegriffe **pro Klasse** (`negative` in `TileClass`, `CLASS_NEGATIVE` im Notebook):
