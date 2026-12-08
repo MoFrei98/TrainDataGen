@@ -82,21 +82,32 @@ CENTER_CLASSES = ["haus"]
 # von flächigen Farben lebt, "soft gradient, airbrushed" hält trotzdem den gemalten Look fern.
 # Was nur eine Klasse betrifft (z.B. "path" beim Wald, das bei Häusern stören würde), steht im
 # Negativteil der Klasse. Zusammen höchstens 77 Tokens.
+# 08.12.2026: "painting, illustration" dazu, weil Wiese und Feld als gemalte Textur statt als Pixel-Art kamen,
+# "light rays" dafür raus ("dramatic lighting" deckt es ab).
 NEGATIVE_PROMPT = (
-    "blurry, smooth shading, soft gradient, airbrushed, photo, photorealistic, "
+    "blurry, smooth shading, soft gradient, airbrushed, painting, illustration, photo, photorealistic, "
     "3d render, isometric, watermark, low quality, character, person, cartoon, "
-    "dramatic lighting, light rays, dark"
+    "dramatic lighting, dark"
 )
 
-# Fester Stil-Anker und eine Lichtbeschreibung für alle Klassen, build_prompt hängt beides an jeden
+# Fester Stil-Anker und eine Lichtbeschreibung für alle Klassen, build_prompt setzt beides in jeden
 # Prompt. Kein "sunlight" oder "shadows": Juggernaut XL macht daraus dunkle Bilder mit Lichtstrahlen.
-STYLE_ANCHOR = "flat color shading, hard pixel edges, limited color palette, crisp pixel art"
+# Seit 08.12.2026 steht der Stil direkt hinter dem Trigger-Wort statt am Ende: Am Ende wirkte er kaum,
+# Wiese und Feld kamen als gemalte Texturen, Haus und Wald als Pixel-Art. Ziel ist für alle Klassen der
+# 16-Bit-Pixel-Art-Stil der Rollenspiel-Kacheln (wie die Favoriten Haus 1b/2b und Wald 4a/4c).
+STYLE_ANCHOR = "16-bit pixel art, flat color shading, hard pixel edges, limited color palette"
 LIGHTING = "soft natural daylight, even lighting"
+# Dieselbe Farbwelt für alle Klassen (07.12.2026): die Farben müssen über alle Klassen und Bilder konsistent sein,
+# sonst passen die Karten im Spiel nicht zusammen. Kurz, damit jeder Prompt unter 77 CLIP-Tokens bleibt.
+# Seit 08.12.2026 nennt der Anker das Gras ausdrücklich: Gras hat in allen vier Klassen dieselbe Farbe
+# (Wiese, Lücken im Wald, Streifen im Feld, Gras ums Haus). Ohne "soft", das machte das Gras blass.
+COLOR_ANCHOR = "consistent muted natural colors, sage green grass, earthy browns"
 
 
 def build_prompt(ground: str, accent: str) -> str:
-    """Einheitliches Muster: Boden/Textur + Akzent-Objekt(e) + feste Beleuchtung + Stil-Anker."""
-    return ", ".join([LORA_TRIGGER_WORD, "top-down rpg terrain", "seamless", ground, accent, LIGHTING, STYLE_ANCHOR])
+    """Einheitliches Muster: Trigger + Stil-Anker + Boden/Textur + Akzent-Objekt(e) + feste Beleuchtung + feste Farben."""
+    return ", ".join([LORA_TRIGGER_WORD, STYLE_ANCHOR, "top-down rpg terrain", "seamless", ground, accent, LIGHTING,
+                      COLOR_ANCHOR])
 
 
 @dataclass
@@ -115,39 +126,70 @@ class TileClass:
 # gemeinsamen Stil-Tags für Konsistenz über alle Klassen hinweg sorgen.
 # Klassen wie im Forschungsdesign (Nachtrag vom 09.11.2026): Wiese, Wald, Feld, Haus.
 # Die Reihenfolge bestimmt die Seed-Bereiche.
-_ISOLATED = "a single isolated house, no other buildings"   # gegen ganze Dorf-Szenen mit Wegen und Zäunen
+_ISOLATED = "a single isolated house"   # gegen ganze Dorf-Szenen mit Wegen und Zäunen
+# 08.12. (Prompt-Regeln): ", no other buildings" gestrichen. Eine Verneinung im positiven Prompt kann "buildings"
+# eher hineinholen, im Kurztest kamen ohne sie nicht mehr Nebengebäude. "village, multiple houses" steht im Negativ.
 
+# Maßstab (08.12.2026), gemessen in der 64-px-Wabe: Haus etwa 34 px breit, Tanne 4-5 px, Mohnblüte
+# 5-6 px, Weizenreihe etwa 3 px. Eine Blume war also größer als ein Baum, ein Haus 7-8 Bäume breit.
+# Ziel in der Wabe: Haus 26-30 px, Baumkrone 10-12 px, Busch 4-6 px, Blüte 1-2 px (nur Farbtupfer),
+# Feldreihe 3-4 px. Der Ausschnitt bleibt dafür gleich (512 px -> 64 px): Ein Pixel-Art-Pixel ist
+# etwa 7 Rohpixel groß und soll in jeder Klasse etwa ein Sprite-Pixel werden. Den Maßstab liefert
+# deshalb der Prompt: "medium-sized" bei den Bäumen, "tiny" bei den Blumen, Gras von oben statt hoher Halme.
+# "large" ließ die Tannen klein oder machte Riesentannen mit Schnee (Kurztest 08.12., 02:37).
 CLASSES: list[TileClass] = [
+    # Seit 08.12.2026 nach den Favoriten aus der Vorschau vom 08.12. aufgebaut (Wiese: Mohn-Wiese, Wald: Nadelwald,
+    # Feld: Weizen und Stoppelfeld, Haus: Reetdach-Kate und Steinhaus). Wiese: derselbe Grasboden, wechselnde
+    # Blumenfarben, eine Variante ganz ohne Blumen. Zweite Runde 08.12.: Hahnenfuß (Rohre, Steinplatten), "ohne Blumen"
+    # (Streifen), Wald 1 und 2 (Stämme, Laubbäume) und Haus 2 (viele kleine Häuser) ersetzt.
+    # Dritte Runde 08.12. (Kurztest Maßstab, Auswahl des Nutzers): Wiese ohne Kornblumen (Gras in geraden
+    # Linien), dafür Löwenzahn, Klee, Gänseblümchen mit Abstand und zwei Varianten ohne Blumen. Wald nur noch
+    # drei Varianten mit "medium-sized" statt "large".
+    # Prompt-Regeln 08.12.: "uneven patches of slightly darker grass" raus, es kam in allen 6 Testbildern als
+    # waagrechte Streifen. Ohne Blumen bleibt die Klee-Variante.
     TileClass("wiese", "Wiese", [
-        build_prompt("lush grass meadow", "small clusters of wildflowers and clover patches"),
-        build_prompt("short green grass with darker tufts", "a few small white daisies"),
-        build_prompt("meadow with tall grass patches", "a few red poppies"),
-        build_prompt("grassy meadow with worn grass patches", "a few scattered small stones"),
+        build_prompt("short grass meadow seen from high above", "a few tiny red poppies"),
+        build_prompt("short grass meadow seen from high above", "a few tiny yellow dandelions"),
+        build_prompt("short grass meadow seen from high above", "a few tiny white clover flowers"),
+        build_prompt("short grass meadow seen from high above", "a few tiny purple wildflowers"),
+        build_prompt("short grass meadow seen from high above", "a few tiny white daisies far apart"),
+        build_prompt("short grass meadow seen from high above", "a few small patches of darker green clover"),
     ],
-        negative="frame, border, stones along the edge, grid, checkerboard, square plots"),
+        negative="frame, border, stones along the edge, grid, checkerboard, stripes, rows, hedges, fence, path, "
+                 "tall grass, large flowers"),
+    # Wald und Feld seit 07.12.2026 von direkt oben mit festem Maßstab (Krone etwa so groß wie ein Haus, Feldpflanzen
+    # nur als Reihen). Vorher Waldboden mit Stämmen und Ruinen, Kohl so groß wie ein Haus, Stoppelfeld mit Mauern.
+    # 08.12.: alle Varianten wie der Nadelwald (kleine Tannen auf Gras), Laubkronen wurden zur Blattstruktur.
+    # "maze" blieb nach der Kürzung am 08.12. kurz draußen, sofort kamen Labyrinth- und Leiterbahnlinien.
+    # Maßstab 08.12.: "snow" im Negativprompt gegen die verschneiten Riesentannen. Variante 2 ist die lockere
+    # Lichtung mit wenigen großen Tannen, vom Nutzer so ausgewählt.
     TileClass("wald", "Wald", [
-        build_prompt("forest floor with moss patches and fallen leaves", "two large oak trees with round leafy crowns"),
-        build_prompt("forest floor with scattered leaf litter", "two birch trees spaced apart with light leafy canopies"),
-        build_prompt("forest floor with ferns and moss", "one large oak tree and a smaller sapling beside it"),
-        build_prompt("forest floor with leaf litter and small mushrooms", "two pine trees with tall narrow crowns"),
+        build_prompt("pine forest seen from directly above", "medium-sized fir trees close together"),
+        build_prompt("dense pine forest seen from directly above", "medium-sized fir trees in little groups with grass between them"),
+        build_prompt("sparse pine forest seen from directly above", "several medium-sized fir trees with grass between them"),
     ],
-        negative="path, trail, road, fallen log, tree stumps, blocky shapes, square hedges, maze, minecraft, terraria"),
+        negative="path, road, tree trunks, fallen logs, stone wall, paving stones, bare soil, tree stumps, hedges, "
+                 "maze, tiny trees, snow"),
+    # 08.12.: goldene Reihen mit schmalen Grasstreifen wie Weizen und Stoppelfeld. Grüne Saat und Pflugfeld sind raus
+    # (Lindgrün, Gitter aus grünen Linien). "neon green, lime green" im Negativprompt nahm dem Feld auch die
+    # Grasstreifen, deshalb wieder raus. Dafür "bricks, fabric" gegen Ziegel- und Stoffmuster.
     TileClass("feld", "Feld", [
-        build_prompt("farmland soil with soft curved furrows", "young green crop plants growing in the furrows"),
         build_prompt("farmland soil with soft curved furrows", "a few patches of golden wheat"),
-        build_prompt("dark tilled soil with gentle furrows", "a loose cluster of leafy cabbages and a few carrot tops"),
-        build_prompt("farmland soil with short stubble rows after harvest", "a couple of small hay bales resting on the field"),
+        build_prompt("harvested wheat field seen from directly above", "short pale stubble in long soft rows"),
+        build_prompt("golden wheat field seen from directly above", "long straight rows of ripe wheat with narrow strips of grass between them"),
+        build_prompt("barley field seen from directly above", "long straight rows of pale golden barley with narrow strips of grass between them"),
     ],
-        negative="poppies, red flowers, red dots, grid, checkerboard, square plots, frame, border"),
+        negative="red flowers, large plants, bricks, fabric, stone tiles, walls, pipes, water, "
+                 "grid, checkerboard, frame, border"),
+    # 08.12.: keine Wege ums Haus, die Wegbegriffe stehen deshalb vorn im Negativprompt.
     TileClass("haus", "Haus", [
         build_prompt("open grass meadow", f"a small cottage with a thatched roof and wooden walls, {_ISOLATED}"),
-        build_prompt("open grass meadow", "a single stone house with a red tiled roof and a chimney, "
-                                          f"a few flowers in the surrounding grass, {_ISOLATED}"),
-        build_prompt("open grass meadow", f"a wooden house with a shingle roof and a small stack of firewood beside it, {_ISOLATED}"),
-        build_prompt("open grass meadow", f"a small half-timbered house with a slate roof and flower boxes under the windows, {_ISOLATED}"),
+        build_prompt("open grass meadow", f"a single stone house with a red tiled roof and a chimney, {_ISOLATED}"),
+        build_prompt("open grass meadow with tiny white flowers", f"a small stone cottage with a red roof, {_ISOLATED}"),
+        build_prompt("open grass meadow with small bushes and stones", f"a wooden house with a shingle roof, {_ISOLATED}"),
     ],
-        negative="fence, wall, fenced yard, enclosure, square plot, frame, border, grid, "
-                 "village, multiple houses, settlement, path, street, road"),
+        negative="path, dirt path, footpath, road, fence, wall, fenced yard, frame, border, grid, "
+                 "village, multiple houses"),
 ]
 
 

@@ -6,7 +6,8 @@ Pipeline zum Erzeugen von Trainingsdaten für die Bachelorarbeit
 Die Arbeit vergleicht ein per LoRA feinabgestimmtes Stable Diffusion 1.5 mit einem von Grund auf
 trainierten conditional DCGAN. Dieses Projekt liefert die Daten für beide Modelle:
 
-1. Kandidaten mit **SDXL + Tileset-LoRA** erzeugen,
+1. Kandidaten mit **SDXL + Tileset-LoRA** erzeugen und ihre **Farben angleichen** (alle Klassen aus
+   einer Farbwelt, damit die Karten im Spiel zusammenpassen),
 2. aus jedem Kandidaten **einzelne Zellen ausschneiden** und sie in echte Pixel-Art-Sprites
    (**64×64, Wabenform**) mit **einer gemeinsamen Farbpalette** umrechnen,
 3. Fehlgriffe per **Contact-Sheet** aussortieren,
@@ -35,6 +36,9 @@ Alle Pfade relativ zum Datenordner `F:\ML\train_data_gen`:
 
 ```
 generate_tiles.py        ->  dataset_raw/<klasse>/*.png         (1024x1024, roh)
+prompt_preview.py        ->  preview/<zeit>_<name>/             (Probelauf je Prompt-Variante, zählt Tokens)
+grade_colors.py          ->  dataset_graded/<klasse>/*.png      (1024x1024, Farben angeglichen)
+                             dataset_graded/grading.json        (Ziele, Streuung vorher/nachher)
 measure_pixel_grid.py    ->  nur Ausgabe: Pixelraster der Rohbilder, Vorschlag für die Ausschnittgröße
 crop_cells.py            ->  dataset_cropped/<klasse>/*_c<n>.png (512x512-Ausschnitte)
                              dataset_cropped/crop_sources.json  (Ausschnitt -> Rohbild)
@@ -53,6 +57,8 @@ organize_dataset.py      ->  hex_dataset/<klasse>/*.png         (64x64-Waben, f�
 |---|---|---|
 | `generate_tiles.py` | Rohbilder pro Klasse mit SDXL + LoRA, feste Seeds | ja |
 | `full_run.py` | voller Lauf mit den Einstellungen aus dem Notebook, pausier- und fortsetzbar | ja |
+| `prompt_preview.py` | Probelauf: jede Prompt-Variante mit ein paar Seeds, Bogen als 64-px-Waben, Token-Prüfung | ja |
+| `grade_colors.py` | Farbangleichung: Sättigung, Helligkeit, Farbton und Kontrast je Klasse, Gras ums Haus wie die Wiese | nein |
 | `measure_pixel_grid.py` | prüft, ob die Rohbilder ein regelmäßiges Pixelraster haben, schlägt eine Ausschnittgröße vor | nein |
 | `crop_cells.py` | schneidet einzelne Zellen aus den Rohbildern (Haus: ein Ausschnitt, in dessen Wabe das ganze Gebäude passt) | nein |
 | `postprocess_tiles.py` | BOX-Downsample, gemeinsame Palette, Nearest-Downscale, Wabenmaske | nein |
@@ -122,7 +128,7 @@ Wer nur nachbearbeiten, kuratieren und Datensätze bauen will, braucht nur Pillo
 Die Modelle liegen nicht im Repo, sondern unter `F:\ML\models` (C: ist fast voll). Beide sind
 SDXL-1.0-Modelle von Civitai:
 
-| Rolle | Modell | Datei | Größe | Lizenz laut Civitai |
+| Rolle | Modell | Datei | Größe | Lizenz laut Civitai (Details unter „Lizenzen“) |
 |---|---|---|---|---|
 | Checkpoint | Juggernaut XL, Version Ragnarok ([civitai.com/models/133005](https://civitai.com/models/133005), Version 1759168) | `JuggernautXL_Ragnarok_ByRunDiffusion.safetensors` | 6,62 GB | Namensnennung nötig, Bilder kommerziell nutzbar |
 | LoRA | SomeTile Tile-set V1 ([civitai.com/models/1260880](https://civitai.com/models/1260880), Version 1421765), Trigger-Wort `sometile` | `SomeTile_Tile-set.safetensors` | 0,21 GB | ohne Namensnennung, weitgehend frei |
@@ -166,8 +172,22 @@ beenden (Kernel → Shut Down), sonst ist der Grafikspeicher belegt.
 - **Fortsetzen:** einfach wieder starten. Jedes vorhandene Bild (auch in `_rejected/`) wird
   übersprungen. Dank fester Seeds kommt derselbe Datensatz heraus wie ohne Unterbrechung.
 - `--only wald haus` erzeugt nur bestimmte Klassen, die Seeds bleiben dieselben wie im vollen Lauf.
+- `--count 50` erzeugt je Klasse nur die ersten 50 Bilder, mit denselben Seeds wie im vollen Lauf
+  (Wald: 3000 bis 3049). Vorhandene zählen mit. Ein größeres `--count` oder ein Lauf ohne macht bei
+  denselben Seeds weiter. Zusammen mit `--only`: nur x Bilder einer Klasse, z. B.
+
+  ```bash
+  .venv\Scripts\python.exe full_run.py --only wald --count 50
+  ```
+
 - Wie im Notebook bricht das Skript ab, wenn `dataset_raw/` Bilder aus einem Lauf mit anderen
-  Einstellungen enthält (zusätzlich geprüft: Bilder pro Klasse und Start-Seed).
+  Einstellungen enthält (zusätzlich geprüft: Bilder pro Klasse und Start-Seed). Modell, Auflösung,
+  Schritte, CFG und Negativprompt gelten für den ganzen Ordner. Prompts und Negativbegriffe einer
+  Klasse prüft es nur, solange von dieser Klasse noch Bilder liegen, und zwar gegen den jüngsten
+  Lauf, der sie erzeugt hat.
+- **Eine Klasse mit neuen Prompts neu erzeugen** (z. B. Wald): Prompts in der Parameterzelle ändern,
+  `dataset_raw\wald` nach `_archiv\` verschieben, dann `--only wald` (zum Ausprobieren mit
+  `--count`). Die anderen Klassen bleiben, wie sie sind.
 
 Alternativ das Skript direkt mit seinen eigenen Standardwerten (ohne Protokoll, ohne Fortsetzen):
 
@@ -184,9 +204,94 @@ python generate_tiles.py --classes wald haus --num-per-class 20
 ```
 
 Klassen, Prompts und Negativprompt stehen in `CLASSES` und `NEGATIVE_PROMPT` in `generate_tiles.py`,
-genauso wie in der Parameterzelle des Notebooks (`build_prompt` mit `STYLE_ANCHOR` und `LIGHTING`).
+genauso wie in der Parameterzelle des Notebooks (`build_prompt` mit `LIGHTING`, `COLOR_ANCHOR` und
+`STYLE_ANCHOR`).
+
+**Regeln für die Prompts** (seit 07.12.2026, damit die Karten eine Welt ergeben):
+
+- **Ein Pixel-Stil für alle Klassen, und er steht vorn** (seit 08.12.2026). Ziel ist 16-Bit-Pixel-Art
+  wie Kacheln eines Rollenspiels. `build_prompt` setzt `STYLE_ANCHOR` („16-bit pixel art, flat color
+  shading, hard pixel edges, limited color palette“) direkt hinter das Trigger-Wort, weil SDXL frühe
+  Wörter stärker gewichtet. Am Ende des Prompts wirkte er kaum: Wiese und Feld kamen als gemalte
+  Texturen, Haus und Wald als Pixel-Art. Der Negativprompt schließt „painting, illustration“ aus.
+
+- **Farben immer konsistent.** Jeder Prompt geht durch `build_prompt` und bekommt dieselbe
+  Farbbeschreibung (`COLOR_ANCHOR`: gedämpfte, natürliche Farben). Keine Farbwörter, die dem
+  widersprechen („vivid“, „bright green“, „dark“). Weil SDXL sich nur ungefähr daran hält, gleicht
+  Schritt 1b die Farben danach zusätzlich an.
+- **Gras hat in allen Klassen dieselbe Farbe** (seit 08.12.2026). Wiese, die Lücken im Wald, die
+  Streifen im Feld und das Gras ums Haus sind dasselbe Salbeigrün. `COLOR_ANCHOR` nennt es deshalb
+  ausdrücklich („sage green grass“), in den Varianten steht nur „grass“ ohne eigene Farbe.
+- **Varianten nach dem Vorbild der Favoriten.** Alle Varianten einer Klasse folgen dem Bild, das in
+  der Vorschau am besten gefiel. Wiese: derselbe Grasboden mit wechselnden Blumenfarben, eine Variante
+  ohne Blumen. Wald: kleine Tannen auf Gras. Feld: goldene Reihen mit schmalen Grasstreifen. Haus:
+  ein einzelnes Haus ohne Wege. Die Favoriten sind im Code mit `# <- Favorit` markiert.
+- **Ein Maßstab für alle Klassen, alles von oben** (Zielgrößen seit 08.12.2026, in der 64-px-Wabe):
+
+  | Motiv | Ziel | gemessen 08.12. (vorher) |
+  |---|---|---|
+  | Haus | 26–30 px breit | etwa 34 px |
+  | Baumkrone | 10–12 px | 4–5 px |
+  | Busch | 4–6 px | |
+  | Blüte | 1–2 px, nur Farbtupfer | 5–6 px |
+  | Feldreihe | 3–4 px | etwa 3 px |
+
+  Den Maßstab liefert der Prompt („medium-sized“ bei den Bäumen, „tiny“ bei den Blumen, Gras „seen from
+  high above“ statt hoher Halme), nicht ein anderer Ausschnitt je Klasse. „large“ ließ die Tannen klein
+  oder machte verschneite Riesentannen, deshalb steht „snow“ im Wald-Negativ. Ein Pixel-Art-Pixel ist etwa 7
+  Rohpixel groß und soll in jeder Klasse etwa ein Sprite-Pixel werden. Ein stärker gezoomter Ausschnitt
+  würde die Pixel einer Klasse gröber machen als die der anderen.
+- **Höchstens 77 CLIP-Tokens** je Prompt und je Negativprompt (mit `CLASS_NEGATIVE`). Danach
+  schneidet SDXL ab, zuerst den Stil-Anker am Ende. `prompt_preview.py` zählt und warnt.
+
+**Neue Prompts erst ausprobieren:** `prompt_preview.py` erzeugt jede Variante mit ein paar Seeds
+(ab 90000, kollidiert nicht mit dem Datensatz) nach `preview/<zeit>_<name>/` und legt je Klasse einen
+Bogen an: links die Rohbilder, rechts ein Viertel als 64-px-Wabe. Der Rohordner bleibt unberührt.
+
+```bash
+.venv\Scripts\python.exe prompt_preview.py --classes wald feld
+```
+
+Ohne `--classes` alle Klassen, `--seeds` Bilder je Variante (Standard 3). Mit `--candidates datei.json`
+lassen sich Varianten testen, ohne das Notebook zu ändern (Format im Kopf des Skripts).
 Das Forschungsdesign sieht 600 Trainings- und 200 Validierungssprites je Klasse vor, mit Ausschuss
 also etwa 1000 Rohbilder je Klasse.
+
+### 1b. Farben angleichen
+
+```bash
+.venv\Scripts\python.exe grade_colors.py --preview 6
+```
+
+```bash
+.venv\Scripts\python.exe grade_colors.py
+```
+
+`grade_colors.py` schreibt jedes Rohbild farblich angeglichen nach `dataset_graded/` (gleiche Namen,
+Klassenordner und Erzeugungsprotokolle). In CIELAB, gemessen auf 128 px, angewandt auf das volle Bild:
+
+1. Sättigung mal 0,8 für alle Klassen (`--saturation`), gegen das knallige Grün.
+2. Helligkeit zu 80 % (`--strength`), Farbton zu 50 % (`--color-strength`) zum Median der Klasse.
+   Der Farbton zieht schwächer, damit Klassen mit zwei Gesichtern (Feld grün und golden) nicht zu
+   einem farblosen Mittelding werden.
+3. Kontrast zur Hälfte Richtung Median der Klasse (`--contrast-strength`).
+4. Gras in allen Klassen auf das Wiesengras (seit 08.12.2026, `--reference`, Standard
+   `{"haus": "wiese", "wald": "wiese", "feld": "wiese"}`): Die Graspixel werden gemessen und zu 80 %
+   auf das typische Wiesengras gezogen, mit weichem Rand. Die Wiese selbst wird über ihr Gras gemessen
+   und zieht auch im Farbton zu 80 %.
+
+Was als Gras zählt, hängt von der Klasse ab (Konstanten oben in `grade_colors.py`). Beim Haus
+(`SUBJECT_CLASSES`) entfallen die Schritte 2 und 3, Dach und Wände behalten ihre Farben. Beim Feld gilt
+eine feste Untergrenze von 65° im Farbton (`GRASS_HUE_MIN`), sonst zählt goldener Weizen als Gras. Beim
+Wald (`GROUND_CLASSES`) wird nur die hellere Hälfte der Grünpixel gemessen, also der Boden zwischen den
+Bäumen. Verschoben werden alle Grünpixel um denselben Betrag, die Bäume bleiben dunkler als der Boden.
+`--preview N` schreibt nur
+einen Vorher-nachher-Bogen (`grading_preview.png`). Jeder Lauf gleicht alle Bilder neu an (etwa
+15 Minuten für 4 × 1000), Bilder ohne Rohbild fliegen raus. Ziele und Streuung vorher und nachher
+stehen in `dataset_graded/grading.json`. Im Notebook ist das Abschnitt 2c (`GRADE_*`).
+
+Die nächsten Schritte und `import-images` in SpriteGenLM (`configs/import.yaml`, `source`) lesen aus
+`dataset_graded/`. Ohne Angleichung (`GRADE_COLORS = False`) nimmt das Notebook die Rohbilder.
 
 ### 2. Zellen ausschneiden
 
@@ -301,6 +406,19 @@ genau wie das GAN über sein Label.
 
 ## Designentscheidungen
 
+- **Eine Farbwelt und ein Maßstab für alle Klassen** (07.12.2026). Im Spiel lagen die Karten wie
+  ein Flickenteppich nebeneinander. Schon die echten Trainingssprites, zufällig gelegt, sahen so aus:
+  knallgrüne Wiese (Chroma 72) neben grauem „Wald“ (16), jede Wiese etwas anders hell, Gras ums Haus
+  gelber als die Wiese, Kohlköpfe so groß wie ein Haus. Ein Modell, das die Daten perfekt trifft,
+  könnte es nicht besser. Deshalb: derselbe Farbanker in jedem Prompt, Wald und Feld von oben mit
+  festem Maßstab, danach die Farbangleichung (Schritt 1b) und in SpriteGenLM eine gemeinsame
+  Palette. Auf einer Testkarte aus 150 Rohbildern je Klasse sank der Farbabstand an den Kanten
+  zufällig gelegter Karten von 34 auf 27 ΔE (gleiche Klasse) und von 58 auf 46 ΔE (verschiedene
+  Klassen). Die gemeinsame Palette allein änderte daran nichts messbar, sie sorgt dafür, dass gleiche
+  Flächen auch exakt dieselben Farben haben. Seit 08.12.2026 nennt der Farbanker das Gras
+  ausdrücklich, damit es in allen vier Klassen dieselbe Farbe hat, die Varianten jeder Klasse
+  folgen den Favoriten aus der Vorschau, und der Pixel-Stil steht vorn in jedem Prompt, damit alle
+  Klassen im selben Stil kommen und nicht Wiese und Feld als gemalte Textur.
 - **SDXL als Generator, SD 1.5 als Finetuning-Ziel.** Würden die Daten mit SD 1.5 erzeugt, würde
   man eher messen, wie gut ein SD-1.5-LoRA den Output von SD 1.5 nachbildet, und die GAN-Baseline
   wäre benachteiligt. Ein anderes Modell als Generator schwächt diese Zirkularität ab, beseitigt
@@ -369,6 +487,16 @@ genau wie das GAN über sein Label.
   den gemalten Look stehen dort jetzt „soft gradient, airbrushed“.
 - **Höchstens 77 Tokens.** SDXL liest pro Prompt nur 77 Tokens und schneidet den Rest still ab.
   Prompts und Negativprompt bleiben darunter, das Notebook warnt sonst.
+- **Weitere Prompt-Regeln** (08.12.2026, alle Prompts dagegen geprüft):
+  - Was vorn steht, wirkt stärker: Trigger-Wort, Stil, dann das Motiv.
+  - Stichworte statt Sätze, nur beschreiben, was zu sehen sein soll. Keine Verneinung im positiven
+    Prompt („no other buildings“ ist deshalb raus), Ungewolltes gehört in den Negativprompt.
+  - Wörter mit beobachteter Nebenwirkung meiden: „cornflowers“ (Halme wie im Kornfeld), „blue“
+    (Wasser, Rohre), „large“ (Riesentannen), „lighter/darker grass“ (waagrechte Streifen).
+  - Keine Zahlen, das Modell zählt nicht. Größenwörter wirken sprunghaft, also im Kurztest prüfen.
+  - Keine Gewichtung wie `(wort:1.3)`: `diffusers` gibt den Text so weiter, das versteht nur
+    Automatic1111 oder ComfyUI (oder `diffusers` mit Compel).
+  - Immer nur eine Sache ändern und mit denselben Seeds vergleichen (`prompt_preview.py`).
 - **BOX vor Nearest.** Die „Pixelblöcke“ von SDXL sind unregelmäßig. Ein direkter Nearest-Downscale
   träfe zufällige Stellen und wäre verrauscht. Der Flächenmittelwert auf 128 glättet das zuerst.
 - **Über 128 px statt direkt auf 64 px.** Ein Vergleich am 09.11.2026 hat gezeigt: Direkt auf 64 px
@@ -398,5 +526,21 @@ Nachträge vom 05.11. und 09.11.2026).
 
 ## Lizenzen
 
-Die erzeugten Bilder unterliegen den Bedingungen der verwendeten Modelle (Checkpoint und LoRA).
-Diese stehen auf den jeweiligen Civitai-Seiten und sind in der Arbeit zu dokumentieren.
+Geprüft am 08.12.2026 an den Lizenzseiten und Freigaben auf Civitai (öffentliche API) und an der
+Modellkarte bei Hugging Face. Im Forschungsdesign stehen sie im Nachtrag vom 08.12.2026.
+
+| Modell | Autor | Lizenz | Namensnennung | Bilder kommerziell | Ableitungen |
+|---|---|---|---|---|---|
+| Juggernaut XL Ragnarok (Checkpoint) | KandooAI, mit RunDiffusion | CreativeML Open RAIL++-M | **Pflicht** | ja | ja, nur unter denselben Bedingungen |
+| SomeTile Tile-set V1 (LoRA) | DotoroDev | CreativeML Open RAIL++-M | nicht nötig | ja (auch Modell) | ja, auch unter anderer Lizenz |
+| Stable Diffusion XL 1.0 (Basis) | Stability AI | CreativeML Open RAIL++-M | – | – | Nutzungsbeschränkungen bleiben |
+| diffusers (Bibliothek) | Hugging Face | Apache-2.0 | – | – | – |
+
+- **Nennung für Juggernaut XL:** „Juggernaut XL (Ragnarok) von KandooAI/RunDiffusion,
+  civitai.com/models/133005“. Der Autor erlaubt alles, auch den Verkauf der Bilder, und bittet nur um
+  eine Nennung.
+- **Erzeugte Bilder:** Der Lizenzgeber beansprucht keine Rechte daran. Verantwortlich ist, wer sie
+  erzeugt, und die Nutzungsbeschränkungen (Anhang A der Lizenz) gelten auch für die Bilder.
+- **Trainierte Modelle:** Die RAIL++-M-Lizenz zählt Modelle, die mit synthetischen Daten des Modells
+  trainiert werden, zu den Ableitungen. Das cDCGAN und das SD-1.5-LoRA aus SpriteGenLM können darunter
+  fallen. Wer sie weitergibt, gibt den Lizenzhinweis und die Nutzungsbeschränkungen mit.

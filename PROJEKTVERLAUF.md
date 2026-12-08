@@ -607,6 +607,413 @@ Wabe auch auf der gegenüberliegenden Seite, wenn sie umbrechen.
 
 ---
 
+## 27.11.2026 – `full_run.py`: nur x Bilder einer Klasse
+
+- **Anlass:** Der Wald muss mit neuen Prompts neu erzeugt werden (Durchsicht in SpriteGenLM am
+  12.11.: Birkenstämme von der Seite, Ruinen, Mauern, reiner Laubboden statt Wald von oben). Der
+  Nutzer will dafür nur eine bestimmte Zahl Bilder einer Klasse erzeugen, nicht gleich 1000.
+- **`--count N`:** nur die ersten N Seeds je Klasse (Wald: 3000 bis 3000+N−1), vorhandene zählen
+  mit. Die Seed-Bereiche bleiben die des vollen Laufs, ein späteres größeres `--count` oder ein Lauf
+  ohne macht nahtlos weiter, und der Datensatz ist am Ende derselbe. `--count` muss zwischen 1 und
+  `NUM_IMAGES_PER_CLASS` liegen. Das Protokoll hält `only` und `count` fest, `schon_da` und die
+  Fortschrittsanzeige beziehen sich auf N.
+- **Mischschutz je Klasse für die Prompts:** Bisher verglich der Schutz die Prompts aller Klassen mit
+  allen alten Protokollen, sobald irgendein Bild im Rohordner lag. Neue Wald-Prompts wären damit
+  nur gegangen, wenn der ganze Rohordner samt Protokollen ins Archiv wandert, also auch die guten
+  Bilder von Wiese, Feld und Haus. Jetzt gilt: Modell, Auflösung, Schritte, CFG, Negativprompt,
+  Bilder pro Klasse und Start-Seed weiter für den ganzen Ordner. Prompts und Negativbegriffe einer
+  Klasse nur, solange von ihr noch Bilder liegen, verglichen mit dem jüngsten Lauf, der Bilder dieser
+  Klasse erzeugt hat (Protokolle aus dem Notebook ohne Zählung zählen nur, wenn es keinen solchen
+  Lauf gibt).
+- **Tests** mit SDXL-Attrappe in einem eigenen Datenordner: `--only wald --count 3` erzeugt Seeds
+  3000 bis 3002, `--count 5` ergänzt 3003 und 3004, ein dritter Aufruf nichts. 0 und 1001 werden
+  abgewiesen. Neue Wald-Prompts werden abgewiesen, solange alte Wald-Bilder liegen, gehen nach dem
+  Wegräumen, lassen sich fortsetzen und die Wiese läuft daneben weiter. Zurück zu den alten
+  Wald-Prompts wird dann abgewiesen, ein anderes CFG auch für eine neue Klasse. Trockenlauf auf dem
+  echten Rohordner: unverändert 4 × 1000 fertig.
+
+---
+
+## 07.12.2026 – Eine Welt statt Flickenteppich: Farben, Maßstab, Wald und Feld neu
+
+### Anlass
+
+Spieltest in DorfGen mit `gan-sdxl-001` und LoRA: Die Karten sehen nicht stilkonsistent aus und
+ergeben keine zusammenhängende Welt. Wunsch: bessere Stilkonsistenz und Übergänge, die auf die
+Nachbarn eingehen. Längere Erzeugung ist in Ordnung.
+
+### Diagnose: schon die Daten sind ein Flickenteppich
+
+Testkarte (9 × 7 Waben, Wiese mit Wald-, Feld- und Hausflächen) nur aus echten Trainingssprites
+von SpriteGenLM (`data/sdxl_hex/train`). Gemessen: mittlerer CIELAB-Abstand an den Kanten
+(Naht-ΔE), gleiche / verschiedene Klasse:
+
+| Variante | Naht-ΔE |
+|---|---|
+| A: jede Karte zufällig (wie heute im Spiel) | 36 / 57 |
+| B: jede Karte die beste von 32 nach Naht-ΔE | 22 / 38 |
+| C: jede Klassenfläche aus einem Rohbild | 14 / 56 |
+
+Der Nutzer fand B am besten. Ursachen in den Daten:
+
+- **Wald ist kein Wald:** Steinplatten, Ruinen, Birkenstämme, brauner Laubboden. Alle vier
+  Wald-Prompts beschrieben den Waldboden („forest floor …“).
+- **Farben passen nicht zusammen:** Wiese Chroma 72 (knallgrün), Wald 16, Feld 41. Die
+  48-Farben-Paletten der Klassen in SpriteGenLM teilten nur 4 bis 19 % ihrer Farben.
+- **Maßstab passt nicht:** Feld-Variante „cabbages“ macht Kohlköpfe so groß wie ein Haus,
+  „stubble rows … hay bales“ ein Stoppelfeld mit Mauern und Rohren, „young green crop plants“
+  knallgrüne Reihen, die wie Wiese aussehen. Weizen war gut.
+- **Gras ums Haus** heller und gelber als die Wiese, im Spiel ein helles Quadrat um jedes Haus.
+
+### Änderungen
+
+- **Farbregel in jedem Prompt:** `COLOR_ANCHOR = "consistent muted natural colors, sage greens,
+  earthy browns"`, von `build_prompt` zwischen `LIGHTING` und `STYLE_ANCHOR` eingefügt (Notebook
+  und `generate_tiles.py`). Dazu im Notebook die Faustregeln „Farben immer konsistent“ und
+  „Maßstab für alle Klassen gleich“.
+- **Wald neu:** vier Draufsichten aufs Kronendach („dense forest canopy seen from directly
+  above“, gemischt mit Tannen, Kronen mit Grasflecken, Kiefernwald). Negativ zusätzlich „tree
+  trunks, side view, ruins, stone wall, paving stones, bare soil“.
+- **Feld neu:** Felder von oben, Pflanzen nur als Reihen (junge Saat mit braunen Streifen, frisch
+  gepflügt, Stoppeln). Weizen unverändert. Negativ zusätzlich „cabbages, large plants, stone tiles,
+  walls, pipes, water“.
+- **77-Token-Grenze:** Mit dem Farbanker lagen drei Haus-Prompts über 77 CLIP-Tokens (SDXL schneidet
+  ab, zuerst „crisp pixel art“). Farbanker gekürzt, beim Haus-Favoriten die Blumen gestrichen,
+  Wald- und Feld-Negativ gekürzt. Jetzt höchstens 77 (Prompts) bzw. 76 (Negativ).
+- **`prompt_preview.py`:** Probelauf je Prompt-Variante mit festen Seeds ab 90000 nach
+  `preview/`, Bogen mit 64-px-Waben, zählt Tokens. Nicht gelaufen: Die GPU war mit dem
+  Kartenserver und Unity belegt.
+- **`grade_colors.py` (Notebook 2c):** Farbangleichung `dataset_raw` -> `dataset_graded`.
+  Sättigung × 0,8, Helligkeit zu 80 % und Farbton zu 50 % zum Median der Klasse, Kontrast zur
+  Hälfte. Haus: nur das Gras, auf das Wiesengras, Dach und Wände bleiben. Abschnitt 3b schneidet
+  jetzt aus `dataset_graded` (`CROP_INPUT`), die Übersicht zählt die angeglichenen Bilder mit.
+  Notebook-Zellen an einer Kopie mit 10 Bildern je Klasse getestet.
+- **SpriteGenLM:** `import-images` kann eine gemeinsame Palette für alle Klassen (`palette: shared`,
+  jede Klasse gleich gewichtet), `configs/import.yaml` jetzt mit `shared`, 64 Farben und
+  `source: …/dataset_graded`. Tests dafür ergänzt.
+
+### Wirkung (Testkarte aus den bisherigen Rohbildern, 150 je Klasse)
+
+| | Streuung je Klasse (ΔE) Wiese / Wald / Feld / Haus | Naht-ΔE A | Naht-ΔE B |
+|---|---|---|---|
+| vorher (Palette je Klasse) | 8,1 / 10,1 / 21,9 / 7,8 | 34,4 / 57,7 | 22,4 / 39,7 |
+| Farbangleichung | 3,6 / 5,5 / 9,2 / 5,1 | 26,7 / 45,9 | 18,2 / 34,7 |
+| Farbangleichung + gemeinsame Palette (64) | 3,6 / 5,6 / 9,3 / 5,0 | 26,6 / 45,9 | 18,4 / 34,7 |
+
+Die Angleichung trägt die Verbesserung, die gemeinsame Palette ändert messbar nichts (schadet aber
+auch nicht). Das helle Quadrat ums Haus ist weg. Wald und Feld waren dabei noch die alten Bilder.
+
+### Nachbarn beim Erzeugen
+
+Der zweite Teil des Wunsches (der Server bekommt die umliegenden Waben und wählt bzw. erzeugt
+passend, wie Variante B) betrifft SpriteGenLM und DorfGen und lief in einer eigenen Sitzung. Sie
+wurde vor dem Ende gestoppt, ihre Änderungen in SpriteGenLM (`server.py`, `sd.py`, `neighbors.py`,
+Tests, README) liegen unfertig und nicht committet dort.
+
+### Vorschau der neuen Prompts (08.12.2026, 01:14)
+
+`prompt_preview.py --seeds 3 --name farben_draufsicht`, 48 Bilder in 769 s, Bögen unter
+`F:\ML\train_data_gen\preview\20261208_011426_farben_draufsicht\`. Kein Prompt über 77 Tokens.
+
+- **Farben:** Der Farb-Anker wirkt. Wiese und das Gras ums Haus sind gedämpftes Salbeigrün statt
+  Neongrün, Wiese und Haus passen jetzt zusammen. Ausreißer sind Feld 0 und die grünen Linien in
+  Feld 2 und 3 (knalliges Lindgrün), dazu Wald 0 etwas zu hell.
+- **Wald:** Endlich Wald statt Steinplatten. Variante 3 (Nadelwald) ist am stimmigsten. Variante 0
+  wird zur Blattstruktur (Kronen zu klein), Variante 1 springt im Maßstab (riesige Kronen,
+  Rosettenpflanzen), Variante 2 zeigt viel braunen Boden.
+- **Feld:** Keine Kohlköpfe, Mauern oder Rohre mehr, alle Bilder lesen sich als Feld. Der alte
+  Weizen-Prompt (Variante 1) liefert bei einem von drei Seeds ein Schachbrett, Variante 2 ein Gitter
+  aus grünen Linien.
+- **Wiese:** Waagrechte Streifen (Terrassen) in etwa der Hälfte der Bilder, dazu Hecken und Wege.
+  Das gab es schon in den alten Rohbildern, ist also keine Folge des Farb-Ankers. Mohn wird in der
+  Seitenansicht gezeichnet.
+- **Haus:** Farblich gut, aber weiter voll mit Hecken, Wegen, Kleinkram und teils zwei bis drei
+  Häusern, wie vorher.
+
+Für eine zweite Runde lagen nachgeschärfte Kandidaten bereit
+(`preview/runde2_kandidaten.json`). Sie liefen nicht, weil der Nutzer stattdessen Favoriten
+nannte (nächster Abschnitt).
+
+### Prompts nach den Favoriten des Nutzers (08.12.2026)
+
+Favoriten aus der Vorschau: Wiese 3a (Mohn), Wald 4a und 4c (Nadelwald), Feld 2c (Weizen) und 4c
+(Stoppelfeld), Haus 1b (Reetdach-Kate) und 2b (Steinhaus). Dazu die Wünsche: bei der Wiese andere
+Blumenfarben oder auch gar keine Blumen, kein Weg ums Haus, und die Wiese hat über alle vier Klassen
+hinweg immer dieselbe Farbe.
+
+- **Gras einheitlich:** `COLOR_ANCHOR` heißt jetzt "consistent muted natural colors, soft sage green
+  grass, earthy browns". Er steht in jedem Prompt, also sieht SDXL in allen Klassen dieselbe
+  Grasfarbe. In den Varianten steht nur "grass" ohne eigene Farbe.
+- **Wiese:** sechs Varianten mit demselben Boden wie der Favorit ("meadow with tall grass patches"):
+  roter Mohn, blaue Kornblumen, gelber Hahnenfuß, weiße Gänseblümchen, lila Wildblumen, ohne
+  Blumen. Negativ zusätzlich "stripes, rows, hedges, maze, fence, path".
+- **Wald:** der Nadelwald-Prompt unverändert, dazu drei Abwandlungen (Tannenwald, Tannen mit
+  einzelnen runden Bäumen, lichter Nadelwald mit Gras). Die Laubkronen-Varianten sind raus.
+  Negativ "fallen logs" statt "ruins", "hedges" statt "square hedges".
+- **Feld:** Weizen und Stoppelfeld unverändert, dazu goldener Weizen und Gerste in geraden Reihen mit
+  schmalen Grasstreifen. Grüne Saat und Pflugfeld sind raus. Negativ "neon green, lime green" statt
+  "poppies, cabbages".
+- **Haus:** Kate und Steinhaus unverändert, dazu ein Haus in einer Wiese mit weißen Blumen und ein
+  Holzhaus zwischen Büschen und Steinen. Fachwerk und Holzstapel sind raus. Negativ beginnt mit
+  "path, dirt path, footpath, walkway, road", dafür fielen "square plot", "settlement" und "street".
+- Alle Prompts 59 bis 75 Tokens, Negativprompts 74 bis 76. Notebook und `generate_tiles.py` geprüft
+  gleich.
+
+Vorschau `preview/20261208_015008_favoriten/` (54 Bilder, 493 s). Grasfarbe gemessen als Median der
+grünen Pixel (Farbton 65–170°, Sättigung ≥ 0,18; im Wald nur die hellere Hälfte, sonst zählen die
+Bäume mit), Abstand zum Gras der Wiese desselben Laufs:
+
+| ΔE zum Wiesengras | Wald | Feld | Haus |
+|---|---|---|---|
+| Vorschau 01:14 (alter Anker) | 8,3 | 24,0 | 12,7 |
+| Vorschau 01:50 (Gras im Anker) | 15,3 | 15,5 (kaum Gras) | 4,3 |
+
+- **Besser:** Gras ums Haus und Wiese passen jetzt zusammen (4,3 statt 12,7). Blumenfarben wechseln
+  wie gewünscht (Mohn, Kornblumen, Gänseblümchen, lila). Der Wald ist in sich sehr einheitlich
+  (Streuung 3,9). Weniger Wege ums Haus.
+- **Schlechter:** Das Gras ist stumpfer als im Favoriten (a* −17 statt −33). Der Waldboden ist
+  blasser als die Wiese. Das Feld hat seine Grasstreifen fast ganz verloren und zeigt Kachel-,
+  Ziegel- und Brotlaib-Muster. Wahrscheinliche Ursache ist "neon green, lime green" im Negativprompt,
+  denn der Weizen-Prompt selbst war unverändert.
+- **Varianten, die nicht tragen:** Wiese Hahnenfuß (Rohre, Steinplatten), Wiese ohne Blumen
+  (Streifen, braune Flecken), Wald 1 und 2 (Stämme, große Laubbäume), Haus 2 (viele kleine Häuser).
+  Waagrechte Streifen bleiben bei einzelnen Seeds trotz "stripes, rows" im Negativprompt.
+
+### Ein Pixel-Stil für alle Klassen (08.12.2026)
+
+Beim Durchsehen der Einzelbilder fiel dem Nutzer auf: Die Klassen kommen in verschiedenen
+Zeichenstilen. Haus und Wald sind Pixel-Art wie Kacheln eines Rollenspiels, Wiese und Feld eher
+gemalte Texturen (Tapete, Stoff, Ziegel, Brotlaibe). Gewünscht ist ein bestimmter Pixel-Stil, und der
+gehört in die Prompts.
+
+Ursache: `STYLE_ANCHOR` stand am Ende jedes Prompts. SDXL gewichtet frühe Wörter stärker. Bei Haus
+und Wald zieht das Motiv das Tileset-LoRA in seinen Stil, bei reinen Flächen fehlt dieser Zug.
+
+- `build_prompt` setzt den Stil jetzt direkt hinter das Trigger-Wort: "sometile, 16-bit pixel art,
+  flat color shading, hard pixel edges, limited color palette, top-down rpg terrain, seamless,
+  Boden, Akzent, Licht, Farben". "crisp pixel art" ging in "16-bit pixel art" auf.
+- Grundnegativ: "painting, illustration" dazu, "light rays" raus.
+- Mit dabei die Korrekturen aus der zweiten Vorschau: "soft" aus dem Farbanker (Gras zu blass),
+  "neon green, lime green" aus dem Feld-Negativ (nahm die Grasstreifen weg), dafür "bricks, fabric".
+  Ersetzt: Wiese Hahnenfuß → "a few small yellow wildflowers", Wiese ohne Blumen → "grass blades
+  in two shades of green", Wald 1 und 2 → zwei weitere Nadelwald-Varianten, Haus 2 → Steinkate mit
+  rotem Dach.
+- Klassen-Negative gekürzt, damit alles unter 77 Tokens bleibt (Prompts 61 bis 77, Negative 70
+  bis 74). Notebook und `generate_tiles.py` geprüft gleich.
+- `prompt_preview.py` schneidet für die Beschriftung jetzt Boden und Akzent heraus, egal wo
+  `build_prompt` Stil, Licht und Farben einsetzt.
+
+Vorschau `preview/20261208_021112_pixelstil/` (54 Bilder, 428 s):
+
+- **Stil:** Alle vier Klassen sind jetzt Pixel-Art im selben Kachel-Stil. Am deutlichsten beim
+  Feld: goldene Reihen mit Grasstreifen als Spielkacheln, nah an den Favoriten 2c und 4c. Die Wiese
+  zeigt harte Pixel in Gras und Blüten, Haus 2 (Steinkate) liefert in zwei von drei Seeds genau ein
+  Haus ohne Weg.
+- **Wald schlechter:** Labyrinth- und Leiterbahnlinien, Stämme, Kachelgitter. Wahrscheinlich, weil
+  "maze" und "side view" für die Kürzung aus dem Negativprompt fielen und der Stil vorn das LoRA
+  stärker zum Kachelbogen zieht. Lichter Nadelwald (Variante 3) bleibt am besten.
+- **Farben wieder auseinander:** Der Farbanker steht jetzt ganz hinten und wirkt schwächer. Gras
+  kräftiger (Wiese a* −26, b* 46, nah am Favoriten 3a), aber das Feld wieder lindgrün.
+
+| ΔE zum Wiesengras | Wald | Feld | Haus |
+|---|---|---|---|
+| Vorschau 01:50 (Gras im Anker, Stil hinten) | 15,3 | 15,5 | 4,3 |
+| Vorschau 02:11 (Stil vorn) | 13,5 | 24,2 | 11,6 |
+
+Folgerung: Stil und Farbe lassen sich über den Prompt nicht beide gleichzeitig festnageln. Den Stil
+kann nur die Erzeugung liefern, Farben lassen sich nachträglich exakt angleichen. Deshalb Stil im
+Prompt vorrangig, die einheitliche Grasfarbe über die Farbangleichung (Schritt 2c).
+
+### Gras in allen Klassen gleich: Farbangleichung erweitert (08.12.2026)
+
+`grade_colors.py` zieht jetzt nicht nur das Gras ums Haus, sondern auch das Gras im Wald und im Feld
+auf das Wiesengras (`REFERENCE` bzw. `GRADE_REFERENCE` = Haus, Wald, Feld → Wiese). Was als Gras zählt,
+ist je Klasse verschieden:
+
+- **Haus** (`SUBJECT_CLASSES`): wie bisher nur das Gras, Dach und Wände bleiben.
+- **Feld** (`GRASS_HUE_MIN` 65°): Die bewegliche Untergrenze aus `crop_cells.grass_mask` richtet sich
+  nach dem vorherrschenden Farbton und sank beim goldenen Feld bis 40°, dann wäre Weizen als Gras
+  verschoben worden. Feld bekommt erst den Klassenschritt (Helligkeit, Farbton, Kontrast), danach das
+  Gras.
+- **Wald** (`GROUND_CLASSES`): Die Kronen sind genauso grün wie der Boden. Gemessen wird deshalb nur
+  die hellere Hälfte der Grünpixel, verschoben wird alles Grün um denselben Betrag. Die Bäume bleiben
+  so viel dunkler als der Boden wie vorher.
+- **Wiese**: wird über ihr Gras gemessen und zieht jetzt auch im Farbton mit 0,8 statt 0,5 auf ihr
+  Ziel, damit die Wiese selbst immer dieselbe Farbe hat.
+
+Probe an der Pixelstil-Vorschau (`preview/20261208_021112_pixelstil_angeglichen/`, Bögen
+`..._vorher_nachher.png` und `..._testkarte.png`):
+
+| | ΔE Gras zur Wiese: Wald / Feld / Haus | Streuung je Klasse (Sprites) | Naht A zufällig | Naht B bestes von 32 |
+|---|---|---|---|---|
+| roh | 13,5 / 24,2 / 11,6 | 13,2 / 5,9 / 7,7 / 6,8 | 33,1 / 36,0 | 15,4 / 20,5 |
+| angeglichen | 2,9 / 4,8 / 2,7 | 4,3 / 3,8 / 4,1 / 3,7 | 22,8 / 24,2 | 11,6 / 13,2 |
+
+(Naht: ΔE gleiche / verschiedene Klasse, Mittel über drei Karten mit gemeinsamer Palette, 64 Farben.)
+Auf der Testkarte liest sich die angeglichene Fassung als eine Landschaft. Der Weizen bleibt golden,
+die lindgrünen Streifen im Feld werden salbeigrün. Der Wald wird etwas dunkler und olivstichiger. Auf
+der B-Karte (bestes von 32) verschwimmen die Klassen stellenweise: Die Auswahl nach Naht bevorzugt
+Bilder, die wenig Kontrast zu den Nachbarn haben. Bei nur 12 bis 18 Bildern je Klasse ist das
+überzeichnet, bleibt aber für die Klassenunterscheidung (cDCGAN, LoRA) im Blick zu behalten.
+
+Notebook-Zellen 0, 2c und 3b laufen damit an einer Kopie von 40 Rohbildern durch
+(`dataset_graded` spiegelt `dataset_raw`). "maze" ist zurück im Wald-Negativ (72 Tokens).
+
+**Lieblingskarte des Nutzers:** B (bestes von 32) aus den angeglichenen Bildern. Einwand: Die Häuser
+sehen alle gleich aus. Grund: Es war dreimal dasselbe Sprite (`haus_v2_90200`, Steinkate in ruhiger
+Wiese). Die Auswahl nach Naht nimmt immer das Haus mit dem ruhigsten Rand, und von 12 Häusern gewinnt
+fast immer dasselbe. Mit Vielfaltsregel (kein Sprite zweimal, zufällig unter den besten 4 von 32)
+liegen drei verschiedene Häuser, die Naht steigt von 11,6 / 13,2 auf 14,8 / 16,0 ΔE (zufällig gelegt:
+22,8 / 24,2). Bild: `preview/20261208_021112_pixelstil_testkarte_vielfalt.png`. Die Auswahl nach Naht
+gehört ins Spiel bzw. den Kartenserver in SpriteGenLM, nicht in die Trainingsdaten.
+
+### Ein Maßstab für alle Klassen (08.12.2026)
+
+Der Nutzer: Die Größen passen nicht zueinander (Baum zu Haus zu Blume). Gemessen an der
+Pixelstil-Vorschau, umgerechnet auf die 64-px-Wabe (Wiese, Wald, Feld: 512er Ausschnitt, also 8
+Rohpixel je Sprite-Pixel; Haus: Ausschnitt 512 bis 640 px ums Gebäude):
+
+| Motiv | roh (1024er Bild) | in der Wabe | Ziel |
+|---|---|---|---|
+| Haus (Gebäudebreite, Median) | 340 px | etwa 34 px | 26–30 px |
+| Tanne | 30–45 px | 4–5 px | 10–12 px |
+| Mohnblüte | 40–50 px | 5–6 px | 1–2 px |
+| Weizenreihe | etwa 22 px | etwa 3 px | 3–4 px |
+
+Eine Blume war also größer als ein Baum, ein Haus sieben bis acht Bäume breit. Die Zielgrößen folgen
+dem Kartenstil von 16-Bit-Rollenspielen (Haus etwa zwei bis drei Baumkronen breit, Blumen nur
+Farbtupfer) und sind etwas näher an der Wirklichkeit als dieser.
+
+**Hebel Prompt, nicht Ausschnitt:** Ein Pixel-Art-Pixel ist in allen Klassen etwa 7 Rohpixel groß
+und wird beim 512er Ausschnitt etwa ein Sprite-Pixel. Würde man den Wald stärker zoomen, damit die
+Bäume größer werden, wären seine Pixel gröber als die der Wiese. Außerdem schneidet `import-images` in
+SpriteGenLM selbst aus (ein Ausschnitt für alle Klassen, eigene Hausbox). Deshalb steht der Maßstab
+im Prompt:
+
+- Wald: "large ... fir crowns" statt "many small", Negativ "tiny trees".
+- Wiese: Boden "short grass meadow seen from high above" statt "meadow with tall grass patches" (hohe
+  Halme in Seitenansicht), Blumen "a few tiny ...", Negativ "tall grass, large flowers".
+- Haus: Blumenwiese "tiny white flowers". Die Hausgröße (34 statt 26–30 px) bleibt vorerst, sie
+  hängt am Ausschnitt ums Gebäude.
+- Alle Prompts 64 bis 77 Tokens, Negative 73 bis 76.
+
+Kurztest `preview/20261208_023702_massstab/` (1 Bild je Variante, 18 Bilder, 236 s), angeglichen und
+als Testkarte `..._massstab_testkarte.png`. Größen nach Augenmaß im Rohbild, umgerechnet auf die Wabe:
+
+- **Blumen:** Mohn und lila Blüten jetzt etwa 2 px, wie gewollt. Gänseblümchen noch etwa 4 px,
+  Kornblumen gar nicht zu sehen, gelbe Blüten kaum. Das Gras von oben ist ruhiger, die Variante
+  ohne Blumen zeigt aber wieder waagrechte Streifen.
+- **Wald:** "large" wirkt nicht stufenlos. Varianten 0 und 2 bleiben bei 4 px kleinen Tannen,
+  Variante 3 ("a few large") springt auf ein bis drei riesige Einzeltannen (etwa 19 px, mit Stamm und
+  Schneelicht), Variante 1 zeigt senkrechte Stämme und Wände. Auf der Karte liegen deshalb kleine
+  und riesige Bäume nebeneinander.
+- **Haus:** unverändert, etwa 30 px. Neben der großen Einzeltanne wirkt das Verhältnis Haus zu Baum
+  zum ersten Mal plausibel.
+
+### Zweiter Kurztest Wald und Wiese, Auswahl des Nutzers (08.12.2026)
+
+Acht Wald- und acht Wiesenkandidaten, je ein Bild (`preview/20261208_024607_wald_wiese_massstab/`,
+Kandidaten in `preview/runde5_massstab_kandidaten.json`, 122 s). Wald mit "medium-sized" statt "large"
+und "snow" im Negativ. Der Nutzer hat ausgewählt:
+
+- **Wald 0, 2, 3:** dichter Wald mit Tannen von etwa 6 bis 8 px ("medium-sized fir trees close
+  together"), Gruppen mit Gras dazwischen, und die lockere Lichtung mit wenigen großen Tannen
+  ("several medium-sized fir trees with grass between them"). Die übrigen hatten lange Stämme, waren
+  nur Muster oder zeigten Laubbüsche.
+- **Wiese alle außer 1:** Mohn, Löwenzahn, weißer Klee, lila Blüten, dunklere Grasflecken,
+  Gänseblümchen mit Abstand, dunkle Kleeflecken. Die blauen Blumen gefielen, aber das Gras wuchs dort
+  in geraden Linien (braune, gerade Formen).
+
+Übernommen in `generate_tiles.py` und Notebook (Wiese 7 Varianten, Wald 3), Vergleich beider gleich.
+Testkarte aus der Auswahl (dazu Feld und Haus aus dem ersten Kurztest, angeglichen):
+`preview/20261208_024607_auswahl_testkarte.png`, Naht ΔE 7,6 / 10,6 (B) und 13,4 / 15,7 (B mit Vielfalt).
+
+Blau ohne gerade Linien, erster Versuch (`preview/20261208_025458_wiese_blau/`, je 3 Bilder):
+"straight lines, planks" statt "stones along the edge" im Wiesen-Negativ machte es schlechter. Auch
+die Mohnwiese bekam in 2 von 3 Bildern waagrechte Streifen, die blauen Varianten zeigten weiter braune
+Linien oder Streifen. "stones along the edge" bleibt also drin, "straight lines" hilft nicht.
+
+Zweiter Versuch mit dem alten Negativ (`preview/20261208_025644_wiese_blau2/`, je 3 Bilder):
+"bright blue flowers", "blue forget-me-nots" und "light blue flower dots" zeigen alle braune Rohre,
+gerade Linien, Streifen oder Wasserbecken, in 9 von 9 Bildern. Blau zieht offenbar Wasser und Rohre
+in die Wiese. Die blaue Variante bleibt deshalb vorerst draußen.
+
+Idee des Nutzers: Grasfarben in runden Formen statt in Linien. Getestet als Boden aller Wiesenvarianten
+"short grass meadow seen from high above with soft round patches of lighter and darker grass" (bis 76
+Tokens, `preview/20261208_025928_wiese_runde_flecken/`, 8 Varianten mit Blau, je 2 Bilder, 122 s).
+Ergebnis schlechter: Runde Flecken kamen nicht, dafür waagrechte helle und dunkle Bänder in fast allen
+Bildern, auch beim Mohn mit Seed 90000, der vorher ruhig war. "lighter and darker grass" liest das
+Modell als Streifen. Nicht übernommen, die Wiese bleibt beim Boden ohne Zusatz.
+
+Auf der Testkarte zeigt die Variante B (nur nach Naht) keinen einzigen Baum: Die lockere Lichtung
+(im Kurztest Wald 3, jetzt Variante 2) liefert Viertel ohne Tanne, und deren Gras passt an jede Naht am besten. Bei den 512er
+Ausschnitten wird ein Teil der Wald-Sprites aus dieser Variante nur Gras sein. Beim Kuratieren
+oder in der Kartenauswahl muss ein Wald-Sprite deshalb mindestens einen Baum zeigen.
+
+Für den vollen Lauf vorbereitet: der Rohordner vom 10./11.11. (alte Prompts vor Farbanker, 4000 Bilder,
+7,4 GB) liegt jetzt unter `_archiv/20261110_155247_voller_lauf_vor_farbanker/`. `full_run.py --dry-run`
+zeigt 4 × 1000 offene Bilder (Seeds 1000, 3000, 5000, 7000), etwa 8:20 h. Auf F: sind 1,2 TB frei.
+
+### Prompts gegen die Prompt-Regeln geprüft (08.12.2026)
+
+Auf Wunsch des Nutzers alle Prompts gegen die Regeln geprüft, die sich bis hierher ergeben haben (Skript
+`prompt_regeln.py` im Scratchpad): höchstens 77 Tokens, Reihenfolge Trigger, Stil, Motiv, Stichworte statt
+Sätze, keine Verneinung im positiven Prompt, keine Wörter mit bekannter Nebenwirkung, keine Zahlen, keine
+Gewichtungs-Syntax (diffusers liest `(wort:1.3)` als Text), kein "sunlight" oder "shadows".
+
+- Erfüllt: Tokens (Prompts 64 bis 73, Negative 73 bis 77), Reihenfolge, keine Zahlen, keine Gewichtung,
+  kein Licht-Wort.
+- **Haus, alle 4 Varianten:** "…, a single isolated house, no other buildings" war eine Verneinung im
+  positiven Prompt. Kurztest ohne den Zusatz (`preview/20261208_031114_regeln/`, je 3 Bilder): nicht
+  mehr Nebengebäude als vorher (gleiche Seeds: Variante 0 und 3 vorher mit zwei Gebäuden, jetzt mit
+  einem; insgesamt 1 von 12 Bildern mit zwei Häusern). Hecken und Wege bleiben wie vorher. Übernommen.
+- **Wiese "uneven patches of slightly darker grass":** waagrechte Streifen in allen 6 Testbildern
+  (dieser Test 3 von 3). Die Ersatzformulierungen "a few small round grass tufts" und "soft round
+  clumps of grass" streifen genauso. Variante gestrichen, ohne Blumen bleibt die Klee-Variante
+  ("a few small patches of darker green clover", im Test ohne Streifen, teils sehr grell grün).
+- **Feld "long straight rows":** gewollt, gerade Reihen gehören zu den Favoriten. Bleibt.
+
+Stand für den vollen Lauf: Wiese 6, Wald 3, Feld 4, Haus 4 Varianten, Notebook und `generate_tiles.py`
+gleich, Trockenlauf unverändert 4 × 1000 Bilder.
+
+---
+
+## 08.12.2026 – Lizenzen der Bildmodelle im Forschungsdesign
+
+- **Geprüft an den Quellen:**
+  - Lizenzseiten und Freigabefelder auf Civitai, abgerufen über die öffentliche API
+    `civitai.com/api/v1/models/<id>`. Die Modellseite von Juggernaut XL leitet inzwischen auf eine
+    andere Domain um.
+  - Die Modellkarte von SDXL bei Hugging Face.
+  - Die Lizenz von diffusers auf GitHub.
+  - Die SHA256-Werte der geladenen Dateien stimmen mit Civitai überein.
+- **Juggernaut XL Ragnarok** (KandooAI, mit RunDiffusion):
+  - CreativeML Open RAIL++-M, Namensnennung ist Pflicht.
+  - Bilder dürfen auch kommerziell genutzt werden.
+  - Ableitungen nur unter denselben Bedingungen.
+  - Der Autor erlaubt ausdrücklich alles, auch den Verkauf der Bilder, und bittet nur um eine Nennung.
+- **SomeTile V1** (DotoroDev): CreativeML Open RAIL++-M, ohne Namensnennung, Bild und Modell kommerziell
+  nutzbar, Ableitungen auch unter anderer Lizenz.
+- **SDXL 1.0** (Stability AI) ist ebenfalls CreativeML Open RAIL++-M, **diffusers** ist Apache-2.0.
+- **Neu gelernt:** Die RAIL++-M-Lizenz zählt Modelle, die mit synthetischen Daten des Modells trainiert
+  werden, zu den Ableitungen. Das cDCGAN und das SD-1.5-LoRA können darunter fallen. Für die Arbeit
+  ändert das nichts. Bei einer Weitergabe der trainierten Modelle gehören der Lizenzhinweis und die
+  Nutzungsbeschränkungen (Anhang A) dazu.
+- **Forschungsdesign:**
+  - Sicherung: `Forschungsdesign (Backup vor Ergaenzungen 2026-12-08).docx`.
+  - Neuer Abschnitt **„Nachträge (Stand 08.12.2026)“** vor den Quellen, mit je einem Absatz zu
+    Juggernaut XL, SomeTile, SDXL, den Folgen für die trainierten Modelle und der Software. Er
+    ersetzt den Satz zur Lizenz aus dem Nachtrag vom 05.11.
+  - Fünf Einträge in den Quellen, mit Abrufdatum.
+  - Wieder als nachverfolgte Änderung (Autor „Claude“). Word öffnet die Datei, und jede Einfügung
+    ist nachverfolgt.
+- `README.md`: Abschnitt „Lizenzen“ mit Tabelle und Wortlaut der Nennung.
+- **Nebenbei bemerkt, nicht geändert:** Der Nachtrag vom 09.11. nennt CFG 6,5 „innerhalb der
+  Empfehlungen der Modellkarte“. Das stimmt nur für SomeTile (CFG 3 bis 7). Juggernaut XL empfiehlt
+  CFG 3 bis 6, dazu 30 bis 40 Schritte und den Sampler DPM++ 2M SDE.
+
+---
+
 ## Beobachtungen an den Skripten
 
 - **Seeds hängen von der Klassenauswahl ab.** `generate_tiles.py --classes wald` vergibt andere
@@ -623,7 +1030,8 @@ Wabe auch auf der gegenüberliegenden Seite, wenn sie umbrechen.
 - [ ] Haus in SpriteGenLM: `configs/data.yaml` nennt noch drei Klassen, der Composer kann nur
       17 Bauweisen. Klären, ob Haus dort zurückkommt oder nur aus SDXL-Daten stammt
 - [x] Modelle von Civitai laden (09.11.2026, `F:\ML\models`)
-- [ ] Lizenzen der Modelle in der Arbeit dokumentieren (Juggernaut XL verlangt Namensnennung)
+- [x] Lizenzen der Modelle in der Arbeit dokumentieren (08.12.2026, Nachtrag im Forschungsdesign)
+- [ ] Namensnennung von Juggernaut XL später in die Methodik der Bachelorarbeit übernehmen
 - [ ] Ersten Probelauf mit echtem SDXL im Notebook machen, CFG 5,5 gegen 7 vergleichen
 - [ ] Menge festlegen: für 600 + 200 Sprites je Klasse etwa 1000 Rohbilder je Klasse erzeugen
 - [ ] Train/Val-Split und Datenstufen-Listen wie in SpriteGenLM, falls die SDXL-Daten trainiert werden.
@@ -635,3 +1043,12 @@ Wabe auch auf der gegenüberliegenden Seite, wenn sie umbrechen.
 - [ ] Ausschneiden im Forschungsdesign nachtragen (Datenaufbereitung, Split nach Rohbild)
 - [x] Voller Lauf mit den neuen Prompts: 4 × 1000 Rohbilder (11.11.2026, siehe oben)
 - [ ] Abschnitt 3 im Notebook laufen lassen (Ausschneiden, Waben), danach kuratieren
+- [x] Probelauf der neuen Prompts (08.12.2026, siehe "Vorschau der neuen Prompts")
+- [x] Vorschauen mit Prompts nach den Favoriten und mit Pixel-Stil vorn (08.12.2026, siehe oben)
+- [x] Wald noch einmal ansehen ("maze" wieder im Negativ) und Maßstab (08.12.2026, Auswahl des Nutzers)
+- [x] `dataset_raw` nach `_archiv\` verschoben (08.12.2026)
+- [ ] Alle vier Klassen neu erzeugen (der Farbanker ändert jeden Prompt): `full_run.py` (etwa 8:20 h)
+- [ ] Wald-Sprites ohne Baum (aus der lockeren Lichtung) beim Kuratieren aussortieren
+- [ ] Blaue Wiese später noch einmal versuchen (Blau brachte bisher immer Rohre und Wasser)
+- [ ] Danach `grade_colors.py` (Notebook 2c), in SpriteGenLM `import-images`, `hexify`, neu trainieren
+- [ ] Farbangleichung und gemeinsame Palette im Forschungsdesign nachtragen (Datenaufbereitung)
