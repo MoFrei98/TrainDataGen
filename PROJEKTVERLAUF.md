@@ -1014,6 +1014,180 @@ gleich, Trockenlauf unverändert 4 × 1000 Bilder.
 
 ---
 
+## 08.12.2026 – Voller Lauf mit Farbanker und Maßstab
+
+### Start
+
+- **Gestartet** am 08.12. um 13:37 auf Wunsch des Nutzers, `full_run.py` ohne Optionen, Stand `df37d99`
+  auf `main`.
+- **Umfang:** 4 × 1000 Rohbilder, Seeds Wiese 1000, Wald 3000, Feld 5000, Haus 7000.
+- **Protokoll:** `dataset_raw/generation_params_20261208_133733.json`.
+- **Erste Wiesen:** Unter den ersten 5 Bildern hatte eines braune Rohre (ganz ohne Blau im Prompt),
+  eines ein gleichmäßiges Punkteraster. Der Nutzer wollte den Rohr-Anteil nicht auszählen lassen und den
+  Lauf laufen lassen. Aussortiert wird beim Kuratieren.
+
+### Zwischenstand Wiese (15:31, 632 von 1000)
+
+Übersicht `preview/20261208_153136_zwischenstand_voller_lauf/wiese_varianten.png`: je Variante eine Zeile
+mit 10 zufälligen Bildern. Verteilung der Varianten über die Seeds: Mohn 126, Löwenzahn 103, Klee 104,
+Lila 110, Gänseblümchen 110, dunkle Kleeflecken 81.
+
+- **Mohn:** fast alles gut und einheitlich.
+- **Löwenzahn:** die schwächste Variante. Kaum Löwenzahn zu sehen, dafür:
+  - waagrechte Grasstreifen (01044, 01203, 01443, 01498)
+  - ein Raster aus Büschen (01042)
+  - braune Stöcke (01087)
+  - gelbgrünes Gras
+- **Klee und dunkle Kleeflecken:** teils gut, teils wieder Streifen (01452, 01084, 01433, 01576).
+- **Lila und Gänseblümchen:** meist brauchbar, einige mit braunen Kästchen (01099, 01175, 01236, 01248).
+- **Insgesamt:** In dieser Stichprobe fällt beim Kuratieren etwa jedes vierte Bild weg, bei Löwenzahn deutlich mehr.
+
+### Grasfarbe: Farbangleichung zur Probe
+
+Der Nutzer sah in den Rohbildern weiter unterschiedliche Grasfarben. Das ist erwartet: Der Farbanker im
+Prompt grenzt die Farbe nur ein, gleich macht sie erst `grade_colors.py` nach dem Lauf.
+
+Zur Probe dieselben 60 Wiesen mit `grade_colors.grade()` angeglichen. Das Ziel ist aus allen 632 Wiesen
+berechnet: L\*a\*b\* = 60,6 / −16,8 / 29,1. Bögen `wiese_angeglichen_0.8.png` und `wiese_angeglichen_1.0.png`
+im selben Ordner. Die Messwerte betreffen das Gras der 60 Bilder:
+
+| | Helligkeit L* | Streuung L* | Farbabstand zum Mittel | Chroma |
+|---|---|---|---|---|
+| Rohbilder | 43 bis 73 | 5,79 | 12,12 | 44 |
+| angeglichen, STRENGTH 0.8 | 57 bis 63 | 1,16 | 2,20 | 34 |
+| angeglichen, STRENGTH 1.0 | 60 bis 62 | 0,35 | 0,42 | 34 |
+
+**Entscheidung des Nutzers:** STRENGTH bleibt bei 0.8, dem Standard.
+
+Streifen, das Büsche-Raster und die braunen Kästchen bleiben auch nach der Angleichung. Die muss das
+Kuratieren erledigen.
+
+### Lauf wurde langsamer: Grafikspeicher läuft voll
+
+**Messung:** Sekunden pro Bild, aus den Zeitstempeln der Dateien.
+
+| Uhrzeit | 13:44 | 14:04 | 14:23 | 14:33 | 15:01 | 15:31 | 15:37 |
+|---|---|---|---|---|---|---|---|
+| Sekunden pro Bild | 7,9 | 9,9 | 11,9 | 12,6 | 10,0 | 14,7 | 19,1 |
+
+Bei 19 s pro Bild wäre der Lauf erst am 09.12. gegen 9 Uhr fertig geworden statt gegen 22 Uhr.
+
+**Ursache:**
+- Gemessen mit dem Windows-Leistungszähler `GPU Process Memory`: Der Lauf selbst belegte 15,4 GB
+  Grafikspeicher und lagerte 1,36 GB in den Arbeitsspeicher aus. Andere Programme hatten kaum etwas auf der
+  Karte, nur `dwm` mit 0,3 GB. Die erste Vermutung, andere Programme seien schuld, war falsch.
+- Für die Umwandlung schaltet diffusers den VAE bei jedem Bild auf fp32 und danach zurück auf fp16
+  (`force_upcast`, `pipeline_stable_diffusion_xl.py` ab Zeile 1264). Daher kommen die zwei Warnungen
+  „modules in AutoencoderKL that should be kept in float32“ pro Bild.
+- Der Speichervorrat von PyTorch gibt freie Blöcke nicht zurück. Die großen fp32-Blöcke wechseln sich mit
+  den fp16-Blöcken des UNet ab, der Vorrat zerstückelt und wächst.
+- Der Windows-Treiber (WDDM) bricht nicht mit „out of memory“ ab, sondern lagert in den
+  Arbeitsspeicher aus. Der ist über PCIe angebunden und viel langsamer. Deshalb wurde der Lauf schleichend
+  langsamer, statt abzubrechen.
+
+**Abhilfe in `full_run.py`:** Neue Funktion `free_gpu_cache()`, die nach jedem gespeicherten Bild
+`torch.cuda.empty_cache()` aufruft. Die Bilder ändern sich dadurch nicht. Diese Änderung ist noch nicht
+committet. Das neue Protokoll nennt deshalb weiter `df37d99`.
+
+**Neustart:**
+- Der Nutzer hat den Lauf um 15:41 mit Strg+C beendet. Fertig waren 670 Wiesen, das alte Protokoll steht
+  auf „abgebrochen“.
+- Neu gestartet um 15:45. Der Mischschutz hat nichts beanstandet.
+- Neues Protokoll: `generation_params_20261208_154506.json`.
+- Die Pipeline lud 147 s (das LoRA wird auf der CPU eingeschmolzen).
+- **Erste Messung nach dem Neustart (15:47):**
+  - 8,9 s pro Bild im Schnitt über 8 Bilder.
+  - 4,6 statt 3 Schritte pro Sekunde.
+  - 8,6 GB Grafikspeicher belegt, nichts ausgelagert.
+  - Die Karte zieht 268 W statt 148 W: Sie rechnet wieder, statt auf den Speicher zu warten.
+  - Gegenüber dem Anfang des ersten Starts (7,4 bis 7,9 s) etwa 1 s langsamer. Vermutlich holt sich
+    PyTorch nach dem Leeren bei jedem Bild den Speicher neu vom Treiber.
+
+**Weitere Beschleunigung, mitten im Lauf nicht genutzt:** Jede dieser Maßnahmen ändert die Bilder.
+Dann passten die schon fertigen Wiesen nicht mehr zum Rest.
+
+| Maßnahme | erwarteter Gewinn |
+|---|---|
+| VAE, der sicher in fp16 läuft (sdxl-vae-fp16-fix) | weniger Speicher, etwas schneller |
+| 20 statt 30 Schritte | etwa ein Drittel schneller |
+| Lightning- oder Hyper-LoRA mit 4 bis 8 Schritten | 3- bis 5-mal schneller, müsste neu getestet werden |
+
+Das kommt erst für einen späteren Lauf in Frage.
+
+### Text-Encoder raus aus dem Grafikspeicher (15:56)
+
+**Messung nach dem ersten Neustart:** Der Grafikspeicher des Laufs wurde jede Sekunde gemessen. Im
+Task-Manager zeigt sich das als Sägezahn, ein Zacken pro Bild.
+
+| Phase | Dauer | Grafikspeicher | ausgelagert |
+|---|---|---|---|
+| UNet, 30 Schritte | ~6 s | 8,2 GB | 0,1 GB |
+| VAE in fp32 (Umwandlung ins Bild) | ~3 s | 15,1 GB | 1,7 bis 1,9 GB |
+| nach `free_gpu_cache()` | | 8,2 GB | 0,1 GB |
+
+`free_gpu_cache()` verhindert also das Wachsen, aber die Spitze passt nicht in die Karte. Gemessen
+wurden 9,1 bis 9,6 s pro Bild.
+
+**Neues Vorgehen** (Vorschlag von Claude, der Nutzer wollte es versuchen):
+- **`generate_tiles.encode_prompts(pipe, klassen)`:** übersetzt alle Prompts der Klassen einmal vorab,
+  Wiese, Wald, Feld und Haus zusammen 17. Es benutzt dieselbe Funktion mit denselben Argumenten, die
+  `pipe()` sonst bei jedem Bild aufruft (`encode_prompt`, CFG an, ein Bild je Prompt). Der Schlüssel
+  ist das Paar aus Prompt und Negativprompt.
+- **`generate_tiles.slim_down(pipe)`:** danach. Es schiebt beide Text-Encoder auf die CPU (etwa 1,6 GB)
+  und entfernt die LoRA-Zusatzschichten mit `unload_lora_weights()` (etwa 0,2 GB). Die eingeschmolzenen
+  LoRA-Gewichte bleiben im UNet.
+- **`generate_image(..., embeds=...)`:** gibt `pipe()` die vorab übersetzten Prompts statt der Texte.
+  Ohne `embeds` (Notebook, `prompt_preview.py`) bleibt alles wie bisher.
+- **`full_run.py`:** ruft beides direkt nach dem Laden auf und meldet „17 Prompts vorab übersetzt“.
+
+**Prüfung vor dem Einsatz:** Der Lauf wurde bei 726 Wiesen angehalten. Das Skript `pruefe_schlank.py` im
+Scratchpad hat fertige Bilder noch einmal erzeugt und pixelgenau mit den Dateien aus dem Lauf verglichen.
+
+| Weg | Seed | Ergebnis | Zeit | Spitze reserviert |
+|---|---|---|---|---|
+| alt | 1000 | pixelgleich | 10,0 s (erstes Bild) | 16,1 GB |
+| neu | 1000 | pixelgleich | 7,4 s | 14,7 GB |
+| neu | 1700 | pixelgleich | 6,9 s | 14,5 GB |
+| neu | 1000 | pixelgleich | 6,9 s | 14,4 GB |
+
+Belegt nach dem Laden: 6,8 GB vorher, 5,1 GB nach `slim_down`. Die Bilder bleiben also genau dieselben,
+der Datensatz stammt trotz der Neustarts aus einer Einstellung.
+
+**Zweiter Neustart:**
+- um 15:56 gestartet, Protokoll `generation_params_20261208_155604.json`;
+- 7,1 s pro Bild;
+- 4,6 Schritte pro Sekunde;
+- nichts ausgelagert (0,08 GB).
+
+Bei 3274 offenen Bildern ist der Lauf etwa um 22:25 fertig.
+
+`encode_prompts`, `slim_down` und `free_gpu_cache` sind noch nicht committet. Die Protokolle nennen
+weiter `df37d99`.
+
+---
+
+## 08.12.2026 – Rolle der Composer-Sprites
+
+**Was sie sind:** 64-px-Sprites, die `compose` in SpriteGenLM aus 2 × 2 unveränderten 32-px-Teilen
+echter LPC-Pixel-Art zusammensetzt. Sie liegen in `data/composed` und als Waben in `data/hex`. Seit dem
+28.10.2026 sind sie die Datenquelle im Forschungsdesign.
+
+**Geprüft in SpriteGenLM**, nur gelesen. Die Auswertung (`evaluate`) nimmt als Referenz die
+Trainingsdaten des jeweiligen Laufs (`cfg["data"]["root"]`).
+
+| Lauf | trainiert auf | Ergebnisse |
+|---|---|---|
+| `gan-001`, `lora-001` | `data/composed/train` (Quadrat) | `outputs/results/results_quadrat_pilot.csv` |
+| `gan-hex-001`, `lora-hex-001` | `data/hex/train` (Composer als Wabe) | `outputs/results/results.csv` |
+| `gan-sdxl-001`, `lora-sdxl-001` | `data/sdxl_hex/train` (SDXL-Daten) | laufen im Spiel |
+
+Vier Modelle haben die Composer-Sprites also als Training und als Referenz bekommen.
+
+**Entscheidung des Nutzers:** Die Composer-Sprites müssen in der Arbeit vorkommen und dienen als
+Vergleich: echte Pixel-Art gegen SDXL-erzeugte Trainingsdaten, je mit cDCGAN und LoRA.
+
+---
+
 ## Beobachtungen an den Skripten
 
 - **Seeds hängen von der Klassenauswahl ab.** `generate_tiles.py --classes wald` vergibt andere
@@ -1026,29 +1200,59 @@ gleich, Trockenlauf unverändert 4 × 1000 Bilder.
 
 ## Offen
 
-- [ ] Rolle der SDXL-Daten neben den Composer-Sprites klären (Ersatz, Plan C oder gar nicht)
-- [ ] Haus in SpriteGenLM: `configs/data.yaml` nennt noch drei Klassen, der Composer kann nur
-      17 Bauweisen. Klären, ob Haus dort zurückkommt oder nur aus SDXL-Daten stammt
+Am 08.12.2026 durchgesehen und nach Themen geordnet. Ob ein Punkt erledigt ist, wurde am Stand von
+SpriteGenLM geprüft (`bcf6782`, nur gelesen).
+
+### Voller Lauf und danach (in dieser Reihenfolge)
+
+- [ ] Alle vier Klassen neu erzeugen (der Farbanker ändert jeden Prompt): läuft seit 08.12., 13:37,
+      Neustarts um 15:45 (`free_gpu_cache`) und 15:56 (`encode_prompts`, `slim_down`), fertig etwa
+      22:25 (siehe „Voller Lauf mit Farbanker und Maßstab“)
+- [ ] `grade_colors.py` (Notebook 2c) mit STRENGTH 0.8, Entscheidung des Nutzers vom 08.12.:
+      `dataset_raw` -> `dataset_graded`
+- [ ] Kuratieren: schlechte Rohbilder in SpriteGenLM `configs/import_exclude.txt` eintragen. Wiese:
+      Streifen, Büsche-Raster, braune Kästchen, Rohre (vor allem die Löwenzahn-Variante)
+- [ ] Haus: Nach dem Kuratieren müssen mindestens 800 Rohbilder bleiben (600 Training + 200
+      Validierung, ein Ausschnitt je Haus). Wiese, Wald und Feld liefern 4 Ausschnitte je Rohbild.
+- [ ] Wald-Sprites ohne Baum (aus der lockeren Lichtung) aussortieren
+- [ ] SpriteGenLM, vorher `git pull` und `git status`: `import-images` -> `data/sdxl2`, `hexify` ->
+      `data/sdxl2_hex`, neu trainieren
+- [ ] Änderungen am Lauf committen (`free_gpu_cache`, `encode_prompts`, `slim_down`), wenn der Nutzer
+      es möchte
+
+### Forschungsdesign und Bachelorarbeit
+
+- [ ] Beide Datenquellen und den Vergleich beschreiben: Composer-Sprites (echte LPC-Pixel-Art) gegen
+      SDXL-Daten, je mit cDCGAN und LoRA trainiert und gegen die eigenen Trainingsdaten ausgewertet
+      (siehe „Rolle der Composer-Sprites“)
+- [ ] Namensnennung von Juggernaut XL in die Methodik übernehmen
+- [ ] Ausschneiden nachtragen (Datenaufbereitung, Split nach Rohbild)
+- [ ] Farbangleichung und gemeinsame Palette nachtragen (Datenaufbereitung)
+
+### Später
+
+- [ ] Blaue Wiese noch einmal versuchen (Blau brachte bisher immer Rohre und Wasser)
+
+### Erledigt
+
+- [x] Rolle der SDXL-Daten neben den Composer-Sprites geklärt (08.12.2026, Entscheidung des Nutzers):
+      Beide bleiben in der Arbeit, die Composer-Sprites als Vergleich (siehe „Rolle der Composer-Sprites“)
 - [x] Modelle von Civitai laden (09.11.2026, `F:\ML\models`)
 - [x] Lizenzen der Modelle in der Arbeit dokumentieren (08.12.2026, Nachtrag im Forschungsdesign)
-- [ ] Namensnennung von Juggernaut XL später in die Methodik der Bachelorarbeit übernehmen
-- [ ] Ersten Probelauf mit echtem SDXL im Notebook machen, CFG 5,5 gegen 7 vergleichen
-- [ ] Menge festlegen: für 600 + 200 Sprites je Klasse etwa 1000 Rohbilder je Klasse erzeugen
-- [ ] Train/Val-Split und Datenstufen-Listen wie in SpriteGenLM, falls die SDXL-Daten trainiert werden.
-      Mit Ausschnitten nach Rohbild gruppieren (`crop_sources.json`)
+- [x] Haus in SpriteGenLM: `configs/data.yaml` und `configs/import.yaml` nennen alle vier Klassen
+      (Entscheidung vom 12.11.2026)
+- [x] Erster Probelauf mit echtem SDXL (09.11.2026): CFG 6,5 und LoRA 0,8 gewählt, siehe „Vorbereitung
+      des vollen Laufs“. Ein eigener Vergleich CFG 5,5 gegen 7 ist nicht dokumentiert.
+- [x] Menge: 1000 Rohbilder je Klasse (Entscheidung des Nutzers vom 09.11.2026)
+- [x] Train/Val-Split und Datenstufen: macht `import-images` in SpriteGenLM. Es teilt nach Rohbild auf,
+      je Klasse 600 + 200 Sprites, Stufen 25/50/100 % (`configs/import.yaml`).
+- [x] Menge mit Ausschnitten: `import-images` zieht je Klasse genau 600 + 200 Sprites, die Klassen sind
+      also gleich groß. Nur beim Haus kann es knapp werden, siehe oben.
+- [x] Abschnitt 3 im Notebook (Ausschneiden, Waben): Für den Weg über SpriteGenLM fällt er weg.
+      `import-images` schneidet selbst aus `dataset_graded` aus.
 - [x] Die 2071 Rohbilder mit den alten Prompts archiviert (10.11.2026, siehe oben)
-- [ ] Menge mit Ausschnitten neu festlegen: 1000 Rohbilder ergeben bei Wiese, Wald und Feld 4000
-      Sprites, beim Haus 1000. Für gleich große Klassen reichen bei den flächigen Klassen etwa 250
-      Rohbilder
-- [ ] Ausschneiden im Forschungsdesign nachtragen (Datenaufbereitung, Split nach Rohbild)
 - [x] Voller Lauf mit den neuen Prompts: 4 × 1000 Rohbilder (11.11.2026, siehe oben)
-- [ ] Abschnitt 3 im Notebook laufen lassen (Ausschneiden, Waben), danach kuratieren
-- [x] Probelauf der neuen Prompts (08.12.2026, siehe "Vorschau der neuen Prompts")
+- [x] Probelauf der neuen Prompts (08.12.2026, siehe „Vorschau der neuen Prompts“)
 - [x] Vorschauen mit Prompts nach den Favoriten und mit Pixel-Stil vorn (08.12.2026, siehe oben)
-- [x] Wald noch einmal ansehen ("maze" wieder im Negativ) und Maßstab (08.12.2026, Auswahl des Nutzers)
+- [x] Wald noch einmal ansehen („maze“ wieder im Negativ) und Maßstab (08.12.2026, Auswahl des Nutzers)
 - [x] `dataset_raw` nach `_archiv\` verschoben (08.12.2026)
-- [ ] Alle vier Klassen neu erzeugen (der Farbanker ändert jeden Prompt): `full_run.py` (etwa 8:20 h)
-- [ ] Wald-Sprites ohne Baum (aus der lockeren Lichtung) beim Kuratieren aussortieren
-- [ ] Blaue Wiese später noch einmal versuchen (Blau brachte bisher immer Rohre und Wasser)
-- [ ] Danach `grade_colors.py` (Notebook 2c), in SpriteGenLM `import-images`, `hexify`, neu trainieren
-- [ ] Farbangleichung und gemeinsame Palette im Forschungsdesign nachtragen (Datenaufbereitung)

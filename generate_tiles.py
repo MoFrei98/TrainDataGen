@@ -209,6 +209,39 @@ def build_pipeline() -> StableDiffusionXLPipeline:
     return pipe
 
 
+def encode_prompts(pipe: StableDiffusionXLPipeline, classes: list[TileClass]) -> dict:
+    """Alle Prompts der Klassen einmal übersetzen, für generate_image(..., embeds=...).
+
+    Mit derselben Funktion und denselben Argumenten, die pipe() selbst bei jedem Bild aufruft (encode_prompt,
+    CFG an, ein Bild je Prompt, kein clip_skip), auf der GPU. Danach braucht ein Lauf die Text-Encoder nicht
+    mehr, siehe slim_down.
+    """
+    embeds = {}
+    with torch.no_grad():
+        for tile_class in classes:
+            negative = tile_class.negative_prompt()
+            for prompt in tile_class.prompts:
+                pe, npe, ppe, nppe = pipe.encode_prompt(prompt=prompt, device=pipe.device, num_images_per_prompt=1,
+                                                       do_classifier_free_guidance=True, negative_prompt=negative)
+                embeds[(prompt, negative)] = {"prompt_embeds": pe, "negative_prompt_embeds": npe,
+                                              "pooled_prompt_embeds": ppe, "negative_pooled_prompt_embeds": nppe}
+    return embeds
+
+
+def slim_down(pipe: StableDiffusionXLPipeline) -> None:
+    """Grafikspeicher für den VAE frei machen, nach encode_prompts.
+
+    Beim Umwandeln ins Bild schaltet diffusers den VAE auf fp32 (force_upcast). Im vollen Lauf am 08.12.2026
+    stieg der Grafikspeicher dabei von 8,2 auf 15,1 GB, und 1,7 bis 1,9 GB wurden in den Arbeitsspeicher
+    ausgelagert. Hier gehen raus: die beiden Text-Encoder (etwa 1,6 GB, auf die CPU) und die LoRA-Zusatzschichten
+    (etwa 0,2 GB). Die eingeschmolzenen LoRA-Gewichte bleiben im UNet.
+    """
+    pipe.unload_lora_weights()
+    pipe.text_encoder.to("cpu")
+    pipe.text_encoder_2.to("cpu")
+    torch.cuda.empty_cache()
+
+
 def set_seamless(pipe: StableDiffusionXLPipeline, enabled: bool) -> None:
     """Nahtlos-Modus: zirkuläres statt Null-Padding in allen Faltungen von UNet und VAE.
 
@@ -248,17 +281,22 @@ def image_name(tile_class: TileClass, seed: int) -> str:
     return f"{tile_class.name}_{seed:05d}.png"
 
 
-def generate_image(pipe: StableDiffusionXLPipeline, tile_class: TileClass, seed: int) -> Image.Image:
-    """Ein Bild für eine Klasse und einen Seed. Dieselbe Funktion für Notebook, Skript und full_run.py."""
+def generate_image(pipe: StableDiffusionXLPipeline, tile_class: TileClass, seed: int,
+                   embeds: dict | None = None) -> Image.Image:
+    """Ein Bild für eine Klasse und einen Seed. Dieselbe Funktion für Notebook, Skript und full_run.py.
+
+    embeds: vorab übersetzte Prompts aus encode_prompts (full_run.py). Ohne übersetzt pipe() selbst.
+    """
     seamless = tile_class.name in SEAMLESS_CLASSES
     set_seamless(pipe, seamless)
     prompt = random.Random(seed).choice(tile_class.prompts)
+    negative = tile_class.negative_prompt()
+    texts = {"prompt": prompt, "negative_prompt": negative} if embeds is None else embeds[(prompt, negative)]
     device = getattr(getattr(pipe, "device", None), "type", "cuda")   # "cuda" im echten Lauf
     generator = torch.Generator(device=device).manual_seed(seed)
 
     image = pipe(
-        prompt=prompt,
-        negative_prompt=tile_class.negative_prompt(),
+        **texts,
         width=RESOLUTION,
         height=RESOLUTION,
         num_inference_steps=STEPS,

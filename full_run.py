@@ -98,6 +98,20 @@ def gpu_memory_gb() -> tuple[float, float] | None:
         return None
 
 
+def free_gpu_cache() -> None:
+    """Den von PyTorch zurückgehaltenen, freien Grafikspeicher nach jedem Bild zurückgeben.
+
+    diffusers schaltet den VAE bei jedem Bild für die Umwandlung auf fp32 und danach zurück auf fp16
+    (force_upcast, sonst drohen schwarze Bilder). Die großen fp32-Blöcke wechseln sich mit den fp16-Blöcken
+    des UNet ab, der Speichervorrat von PyTorch zerstückelt und wächst. Im vollen Lauf am 08.12.2026 waren
+    nach gut 600 Bildern 15,4 GB belegt und 1,4 GB in den Arbeitsspeicher ausgelagert (der Windows-Treiber
+    lagert aus, statt abzubrechen), ein Bild brauchte 19 statt 7,4 s. Ändert die Bilder nicht.
+    """
+    torch = sys.modules.get("torch")
+    if torch is not None and torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
 def main(argv=None, pipe=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--notebook", type=Path, default=PROJECT_DIR / "workflow.ipynb",
@@ -242,6 +256,11 @@ def main(argv=None, pipe=None) -> int:
         t0 = time.time()
         pipe = gt.build_pipeline()
         print(f"Pipeline geladen in {time.time() - t0:.0f} s")
+        embeds = gt.encode_prompts(pipe, [by_name[n] for n in now_classes])
+        gt.slim_down(pipe)
+        print(f"{len(embeds)} Prompts vorab übersetzt, Text-Encoder auf der CPU, LoRA-Schichten entladen")
+    else:
+        embeds = None       # übergebene Pipeline (Tests): pipe() übersetzt selbst
     run_log["scheduler"] = type(getattr(pipe, "scheduler", None)).__name__
     tok = getattr(pipe, "tokenizer", None)
     if tok is not None:
@@ -280,11 +299,13 @@ def main(argv=None, pipe=None) -> int:
                     run_log["status"] = "läuft"
 
                 t0 = time.time()
-                image = gt.generate_image(pipe, cls, seed)
+                image = gt.generate_image(pipe, cls, seed, embeds=embeds)
                 final = class_dir / gt.image_name(cls, seed)
                 tmp = final.with_name(final.name + ".part")
                 image.save(tmp, format="PNG")
                 os.replace(tmp, final)                      # nie ein halb geschriebenes PNG
+                del image
+                free_gpu_cache()
 
                 dt = time.time() - t0
                 durations = (durations + [dt])[-20:]

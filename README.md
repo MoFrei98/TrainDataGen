@@ -189,6 +189,28 @@ beenden (Kernel → Shut Down), sonst ist der Grafikspeicher belegt.
   `dataset_raw\wald` nach `_archiv\` verschieben, dann `--only wald` (zum Ausprobieren mit
   `--count`). Die anderen Klassen bleiben, wie sie sind.
 
+**Grafikspeicher** (seit 08.12.2026): Die Umwandlung ins fertige Bild braucht kurz viel mehr Speicher
+als die 30 Schritte davor. diffusers schaltet den VAE dafür bei jedem Bild auf fp32, sonst drohen
+schwarze Bilder. Passt das nicht in die 16 GB, bricht der Windows-Treiber nicht ab, sondern lagert in
+den Arbeitsspeicher aus, und der Lauf wird schleichend langsamer. Zwei Maßnahmen in `full_run.py`
+halten die Spitze unter der Grenze. Beide ändern die Bilder nicht, das ist pixelgenau geprüft.
+
+- **`free_gpu_cache()`** gibt nach jedem Bild den Speicher zurück, den PyTorch sonst für später
+  festhält. Ohne wuchs dieser Vorrat über Stunden, und ein Bild brauchte am Ende 19 statt 7 s.
+- **`encode_prompts` und `slim_down`** (in `generate_tiles.py`): Alle Prompts werden einmal vorab
+  übersetzt. Danach kommen die Text-Encoder auf die CPU, und die LoRA-Zusatzschichten werden entladen,
+  zusammen etwa 1,8 GB. Ohne lagerte jede Umwandlung 1,7 bis 1,9 GB aus, ein Bild brauchte 9,5 statt
+  7,2 s.
+
+So sieht ein gesunder Lauf im Task-Manager aus (Leistung, GPU der RTX 5070 Ti):
+- **dedizierter GPU-Speicher:** ein Zacken je Bild. Der Sockel ist das UNet mit seinen 30 Schritten,
+  der Zacken die Umwandlung im VAE, danach ist der Speicher wieder frei.
+- **gemeinsamer GPU-Speicher:** bleibt flach.
+
+Wächst der Sockel oder steigt der gemeinsame Speicher mit, lagert der Lauf aus.
+
+![Task-Manager während des vollen Laufs: ein Speicher-Zacken je Bild, gemeinsamer GPU-Speicher flach](docs/gpu_speicher_voller_lauf.png)
+
 Alternativ das Skript direkt mit seinen eigenen Standardwerten (ohne Protokoll, ohne Fortsetzen):
 
 ```bash
