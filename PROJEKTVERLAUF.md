@@ -1159,10 +1159,11 @@ der Datensatz stammt trotz der Neustarts aus einer Einstellung.
 - 4,6 Schritte pro Sekunde;
 - nichts ausgelagert (0,08 GB).
 
-Bei 3274 offenen Bildern ist der Lauf etwa um 22:25 fertig.
+Bei 3274 offenen Bildern wäre der Lauf etwa um 22:25 fertig gewesen. Tatsächlich endete er am 09.12.
+um 02:46, siehe „Ende des vollen Laufs, Farbangleichung und Import“.
 
-`encode_prompts`, `slim_down` und `free_gpu_cache` sind noch nicht committet. Die Protokolle nennen
-weiter `df37d99`.
+`encode_prompts`, `slim_down` und `free_gpu_cache` sind seit 09.12. committet (`580132c`). Die
+Protokolle des Laufs nennen `df37d99`, weil sie vor dem Commit gestartet wurden.
 
 ---
 
@@ -1188,6 +1189,145 @@ Vergleich: echte Pixel-Art gegen SDXL-erzeugte Trainingsdaten, je mit cDCGAN und
 
 ---
 
+## 09.12.2026 – Ende des vollen Laufs, Farbangleichung und Import
+
+Auf Wunsch des Nutzers lief nach dem Lauf alles bis zu den fertigen Waben selbstständig durch.
+Aussortiert wurde dabei nichts, das entscheidet der Nutzer. Trainiert wurde auch nicht.
+
+### Voller Lauf
+
+| Protokoll | Start | Ende | Status | erzeugt |
+|---|---|---|---|---|
+| `generation_params_20261208_133733.json` | 08.12. 13:37 | 15:41 | abgebrochen (Strg+C, Nutzer) | 670 Wiesen |
+| `generation_params_20261208_154506.json` | 15:45 | 15:54 | abgebrochen (Claude, Pixelprüfung) | 56 Wiesen |
+| `generation_params_20261208_155604.json` | 15:56 | 19:17 | abgebrochen, Grund nicht protokolliert | Wiese 274, Wald 1000, Feld 369 |
+| `generation_params_20261208_205639.json` | 20:56 | 21:56 | abgebrochen, Grund nicht protokolliert | Feld 508 |
+| `generation_params_20261209_003212.json` | 09.12. 00:29 | 02:46 | **fertig** | Feld 123, Haus 1000 |
+
+Am Ende stehen 4 × 1000 Rohbilder in `dataset_raw`. Dank fester Seeds ist der Datensatz derselbe wie ohne
+Unterbrechung. Alle Starts haben dieselben Einstellungen, der Mischschutz hat nichts beanstandet.
+
+### Farbangleichung
+
+`grade_colors.py` mit den Standardwerten (STRENGTH 0.8, Entscheidung des Nutzers vom 08.12.) hat
+`dataset_raw` nach `dataset_graded` angeglichen, 4000 Bilder in etwa 15 Minuten. Protokoll:
+`dataset_graded/grading.json`. Streuung zwischen den Bildern einer Klasse:
+
+| Klasse | Helligkeit L* | Streuung L*, vorher → nachher | Chroma, vorher → nachher | Farbstreuung, vorher → nachher |
+|---|---|---|---|---|
+| Wiese | 59,8 | 4,18 → 1,07 | 42,7 → 32,7 | 12,85 → 2,97 |
+| Wald | 52,1 | 4,06 → 1,55 | 33,3 → 29,7 | 5,34 → 1,82 |
+| Feld | 64,6 | 3,10 → 1,92 | 71,7 → 44,5 | 9,28 → 5,35 |
+| Haus | 57,4 | 3,28 → 1,35 | 35,9 → 30,0 | 6,63 → 2,27 |
+
+### Import in SpriteGenLM
+
+**Vorher:** `git pull` (war aktuell) und `git status`. Im Arbeitsordner lagen fremde, nicht committete
+Änderungen (`PROJEKTVERLAUF.md`, `README.md`, `configs/inventory.yaml`, `docs/anhang_lizenzen_lpc.md`).
+Sie blieben unberührt.
+
+**`.gitignore`** um `data/sdxl2/*` und `data/sdxl2_hex/*` ergänzt, nach dem Muster von `data/sdxl`. Sonst
+wären 6400 PNGs als ungetrackt aufgetaucht. Nicht committet.
+
+**`import-images`** (`configs/import.yaml`, Quelle `dataset_graded`) nach `data/sdxl2`:
+- je Klasse 600 Train und 200 Val, nach Quellbild getrennt;
+- eine gemeinsame Palette mit 64 Farben;
+- Datenstufen 25, 50 und 100 % mit je 3 Seeds;
+- ein Haus-Bild ohne erkennbares Motiv ist herausgefallen.
+
+Train und Val nehmen je Klasse erst einen Ausschnitt aus jedem Bild, bei 600 + 200 also aus 800
+Rohbildern. Ein zweiter Ausschnitt aus einem Bild kommt erst dazu, wenn weniger Bilder da sind.
+
+**`hexify --input data/sdxl2 --output data/sdxl2_hex`:** Waben für alle 3200 Sprites. Vorschau in
+`outputs/hex/vorschau.png`, sie ersetzt die vorige.
+
+**Erster Blick auf die Vorschau** (6 Train + 6 Val je Klasse):
+- Das Gras hat in allen Klassen dieselbe Farbe.
+- Haus und Feld sehen gut aus.
+- Fehler, die beim Kuratieren raus müssen:
+  - Wiese mit braunen Kästchen und Streifen
+  - Feld mit braunem Linien-Labyrinth
+  - Wald mit langen Stämmen von der Seite
+  - Wald mit fast leerer Lichtung
+
+### Für das Kuratieren
+
+Bögen mit allen 4000 angeglichenen Bildern liegen unter `preview/20261209_kuratieren/`: 10 je Klasse, je
+100 Bilder mit Seed-Nummer. Aussortierte Bilder kommen in SpriteGenLM in `configs/import_exclude.txt`.
+Danach laufen `import-images` und `hexify` noch einmal, das dauert nur ein paar Minuten.
+
+---
+
+## 09.12.2026 – Kuratieren mit Messwerten
+
+**Entscheidung des Nutzers:** 4000 Bilder von Hand durchzusehen ist zu viel. Claude sortiert aus.
+
+**Vorgehen:**
+1. Für jedes angeglichene Bild Fehlermerkmale messen, auf einer 256-px-Verkleinerung. Gemessen werden
+   Streifen, Anteile von Braun, Grau, Gold und dunklem Grün sowie die längste gerade Linie aus braunen
+   oder grauen Pixeln.
+2. Je Klasse Bögen nach einem Merkmal sortieren und ansehen. Die Schwelle liegt dort, wo die Bilder
+   gut werden.
+3. Stichproben der behaltenen Bilder ansehen. Was durchrutscht, bekommt ein neues Merkmal (z. B. graue
+   Rohre bei der Wiese, die der Braun-Filter nicht sieht).
+4. Haus anders: Der Motivausschnitt entscheidet. Deshalb wurden alle 1000 Häuser so ausgeschnitten wie
+   in `import-images` und als 64-px-Sprites angesehen.
+
+**Regeln** (ein Bild fliegt raus, wenn eine Regel zutrifft):
+
+| Klasse | Regel | Grund | Bilder |
+|---|---|---|---|
+| Wiese | `streifen_h` ≥ 2,6 | waagrechte Streifen | 203 |
+| | `streifen_v` ≥ 3,4 | Raster oder senkrechte Streifen | 12 |
+| | `braun` ≥ 0,055 | braune Kästchen | 96 |
+| | `vlinie` ≥ 0,085, `hlinie` ≥ 0,10 | braune Rohre oder Linien | 24 / 24 |
+| | `glinie` ≥ 0,09 | graue Rohre oder Mauern | 10 |
+| Wald | `vlinie` ≥ 0,20 | lange Stämme | 236 |
+| | `streifen_v` ≥ 6,0 | Bäume in Säulen | 53 |
+| | `glinie` ≥ 0,29, `grau` ≥ 0,24 | graue Linien, Mauern, Flächen | 17 / 6 |
+| | `dunkel_min` ≤ 0,06 | ein Viertel fast ohne Baum | 17 |
+| | `hlinie` ≥ 0,09 | Zaun oder Mauer | 30 |
+| | `rotstamm` ≥ 0,02 | rote Bäume oder Dächer | 7 |
+| Feld | `gelb` < 0,2 und Farbton > 70° | kein Getreide, nur Grün | 273 |
+| Haus | Motiv berührt den Bildrand | Haus abgeschnitten | 64 |
+| | von Hand | zwei Häuser in einem Sprite | 7 |
+
+Ein Bild kann unter mehrere Regeln fallen. Die Zeilen ergeben deshalb zusammen mehr als die Zahl der
+aussortierten Bilder.
+
+**Ergebnis:** 940 von 4000 Bildern aussortiert, eingetragen in SpriteGenLM `configs/import_exclude.txt`,
+der Grund steht als Kommentar hinter jeder Zeile.
+
+| Klasse | aussortiert | bleiben | Bilder Train / Val |
+|---|---|---|---|
+| Wiese | 291 | 709 | 532 / 177 |
+| Wald | 306 | 694 | 520 / 174 |
+| Feld | 273 | 727 | 545 / 182 |
+| Haus | 70 | 930 | 600 / 200 |
+
+Danach liefen `import-images` und `hexify` noch einmal: je Klasse wieder 600 Train und 200 Val in
+`data/sdxl2` und `data/sdxl2_hex`. Bei Wiese, Wald und Feld stammen einige Sprites aus einem zweiten
+Viertel desselben Bildes.
+
+**Beobachtungen:**
+- Die grünen Felder ohne Getreide waren schon im Rohbild grün. SDXL hat dort kein Getreide gemalt, an der
+  Farbangleichung liegt es nicht.
+- Gleichmäßig gelbe Felder ohne Reihen sind geblieben. Sie sind klar als Feld zu erkennen.
+- Lange Stämme sind beim Wald der häufigste Fehler, fast ein Viertel der Bilder.
+- Beim Haus trennt der Anteil eines zweiten Motivs nicht: Fast alle so markierten Häuser waren gut.
+  Deshalb blieb es beim Randtest und den 7 Doppelhäusern von Hand.
+
+**Ablage:** `preview/20261209_kuratieren_auto/`
+- Messwerte: `merkmale.csv`, `haus_merkmale.csv`
+- Liste mit Gründen: `ausschluss.txt`
+- Bögen zum Festlegen der Schwellen: `kal_*.png`
+- Stichproben: `stich_*.png`
+- alle Haus-Sprites: `haus_sprites_*.png`
+- Ergebnis: `ergebnis_sprites_train.png`
+- Skripte: `skripte/`
+
+---
+
 ## Beobachtungen an den Skripten
 
 - **Seeds hängen von der Klassenauswahl ab.** `generate_tiles.py --classes wald` vergibt andere
@@ -1205,20 +1345,22 @@ SpriteGenLM geprüft (`bcf6782`, nur gelesen).
 
 ### Voller Lauf und danach (in dieser Reihenfolge)
 
-- [ ] Alle vier Klassen neu erzeugen (der Farbanker ändert jeden Prompt): läuft seit 08.12., 13:37,
-      Neustarts um 15:45 (`free_gpu_cache`) und 15:56 (`encode_prompts`, `slim_down`), fertig etwa
-      22:25 (siehe „Voller Lauf mit Farbanker und Maßstab“)
-- [ ] `grade_colors.py` (Notebook 2c) mit STRENGTH 0.8, Entscheidung des Nutzers vom 08.12.:
-      `dataset_raw` -> `dataset_graded`
-- [ ] Kuratieren: schlechte Rohbilder in SpriteGenLM `configs/import_exclude.txt` eintragen. Wiese:
-      Streifen, Büsche-Raster, braune Kästchen, Rohre (vor allem die Löwenzahn-Variante)
-- [ ] Haus: Nach dem Kuratieren müssen mindestens 800 Rohbilder bleiben (600 Training + 200
-      Validierung, ein Ausschnitt je Haus). Wiese, Wald und Feld liefern 4 Ausschnitte je Rohbild.
-- [ ] Wald-Sprites ohne Baum (aus der lockeren Lichtung) aussortieren
-- [ ] SpriteGenLM, vorher `git pull` und `git status`: `import-images` -> `data/sdxl2`, `hexify` ->
-      `data/sdxl2_hex`, neu trainieren
-- [ ] Änderungen am Lauf committen (`free_gpu_cache`, `encode_prompts`, `slim_down`), wenn der Nutzer
-      es möchte
+- [x] Alle vier Klassen neu erzeugen: fertig am 09.12. um 02:46, 4 × 1000 Rohbilder (siehe „Ende des
+      vollen Laufs, Farbangleichung und Import“)
+- [x] `grade_colors.py` mit STRENGTH 0.8: `dataset_raw` -> `dataset_graded` (09.12.)
+- [x] Erster Import ohne Aussortieren: `import-images` -> `data/sdxl2`, `hexify` -> `data/sdxl2_hex` (09.12.)
+- [x] Kuratieren: 940 Bilder aussortiert, nach Messwerten von Claude auf Wunsch des Nutzers (09.12.,
+      siehe „Kuratieren mit Messwerten“)
+- [x] Haus: 930 Rohbilder bleiben, mehr als die nötigen 800
+- [x] Wald-Sprites ohne Baum: Bilder mit einem fast leeren Viertel sind aussortiert (`dunkel_min`)
+- [x] `import-images` und `hexify` mit der Liste noch einmal (09.12.)
+- [ ] Neu trainieren auf `data/sdxl2_hex/train` (`configs/gan.yaml` und `configs/lora.yaml` zeigen schon
+      dorthin)
+- [ ] In SpriteGenLM committen: `.gitignore` (`data/sdxl2/*`, `data/sdxl2_hex/*`) und
+      `configs/import_exclude.txt`
+- [ ] Skripte fürs Kuratieren ins Repo übernehmen? Liegen bisher nur unter
+      `preview/20261209_kuratieren_auto/skripte/`
+- [x] Änderungen am Lauf committet (`free_gpu_cache`, `encode_prompts`, `slim_down`, `580132c`, 09.12.)
 
 ### Forschungsdesign und Bachelorarbeit
 
