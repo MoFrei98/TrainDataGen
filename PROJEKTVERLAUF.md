@@ -1354,10 +1354,11 @@ SpriteGenLM geprüft (`bcf6782`, nur gelesen).
 - [x] Haus: 930 Rohbilder bleiben, mehr als die nötigen 800
 - [x] Wald-Sprites ohne Baum: Bilder mit einem fast leeren Viertel sind aussortiert (`dunkel_min`)
 - [x] `import-images` und `hexify` mit der Liste noch einmal (09.12.)
-- [ ] Neu trainieren auf `data/sdxl2_hex/train` (`configs/gan.yaml` und `configs/lora.yaml` zeigen schon
-      dorthin)
-- [ ] In SpriteGenLM committen: `.gitignore` (`data/sdxl2/*`, `data/sdxl2_hex/*`) und
-      `configs/import_exclude.txt`
+- [ ] Neu trainieren auf `data/sdxl2_hex/train`: `gan-sdxl-002` und `lora-sdxl-002` laufen seit 09.12.,
+      13:37, nacheinander, gestartet von der SpriteGenLM-Sitzung, Grafikkarte bis etwa 15:15 belegt
+- [x] In SpriteGenLM committet und gepusht: `.gitignore` (`data/sdxl2/*`, `data/sdxl2_hex/*`) und
+      `configs/import_exclude.txt` (`c885c85`, 09.12., von der SpriteGenLM-Sitzung). Dort geprüft: kein
+      aussortiertes Bild steckt in `data/sdxl2/manifest.csv`.
 - [ ] Skripte fürs Kuratieren ins Repo übernehmen? Liegen bisher nur unter
       `preview/20261209_kuratieren_auto/skripte/`
 - [x] Änderungen am Lauf committet (`free_gpu_cache`, `encode_prompts`, `slim_down`, `580132c`, 09.12.)
