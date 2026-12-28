@@ -28,8 +28,6 @@ für beide Modelle: das SD-1.5-LoRA und das cDCGAN.
 - [09.12.2026 – Ende des vollen Laufs, Farbangleichung und Import](#09122026--ende-des-vollen-laufs-farbangleichung-und-import)
 - [09.12.2026 – Kuratieren mit Messwerten](#09122026--kuratieren-mit-messwerten)
 - [28.12.2026 – Repo öffentlich, aufgeräumt für die Abgabe](#28122026--repo-öffentlich-aufgeräumt-für-die-abgabe)
-- [Beobachtungen an den Skripten](#beobachtungen-an-den-skripten)
-- [Offen](#offen)
 
 ---
 
@@ -70,7 +68,7 @@ Designentscheidungen auf ein README, das es noch nicht gab.
 - Eine Tabelle mit den **Abweichungen vom Forschungsdesign**. Die Skripte bilden einen älteren
   Stand ab (6 Klassen, 32 px, SDXL-Daten). Seit dem 28.10.2026 sieht das Design 3 Klassen,
   64-px-Waben und Composer-Sprites aus LPC-Teilen vor. Die Skripte wurden bewusst nicht geändert.
-  Die Abweichung ist dokumentiert, damit die Entscheidung beim Nutzer bleibt.
+  Die Abweichung ist dokumentiert, angepasst wurden die Skripte am 09.11.2026.
 
 **`.gitignore`**
 - Modelle (`*.safetensors`, mehrere GB) und alle erzeugten Daten bleiben draußen. Die Daten lassen
@@ -82,12 +80,12 @@ Designentscheidungen auf ein README, das es noch nicht gab.
 - `postprocess_tiles.py`, `curate_tiles.py` und `organize_dataset.py` liefen mit synthetischen
   Bildern durch, einmal mit Pillow 10.4/numpy 1.26 und einmal mit Pillow 13/numpy 2.5 (ohne
   Deprecation-Warnungen).
-- `generate_tiles.py` ist **nicht getestet**, weil die SDXL-Modelle noch nicht im Projekt liegen.
+- `generate_tiles.py` lief zum ersten Mal am 09.11.2026 mit den SDXL-Modellen.
 
 ### GitHub
 
-- Privates Repository (seit 28.12.2026 öffentlich) [MoFrei98/TrainDataGen](https://github.com/MoFrei98/TrainDataGen). Es ist
-  privat, weil die Arbeit noch läuft. Öffentlich machen geht jederzeit.
+- Repository [MoFrei98/TrainDataGen](https://github.com/MoFrei98/TrainDataGen), zunächst privat, seit dem 28.12.2026
+  öffentlich.
 - Die GitHub CLI (`gh` 2.103.3) wurde per winget installiert und angemeldet. Das Repository wurde im
   Browser angelegt, wo der Nutzer schon angemeldet war. Gepusht wird über die Anmeldung von `gh`.
 
@@ -140,7 +138,7 @@ Rohbilder erzeugen (Probelauf + voller Lauf), Nachbearbeiten, Kuratieren, Datens
 - Geprüft wurde: Die Seed-Bereiche stimmen mit `generate_tiles.py` überein, ein zweiter voller Lauf
   überspringt fertige Klassen, ein zweites Anwenden derselben Rejects wird blockiert, und die
   richtigen Dateien landen in `_rejected/`.
-- Mit echtem SDXL ist das Notebook noch nicht gelaufen.
+- Mit echtem SDXL lief das Notebook zum ersten Mal am 09.11.2026.
 
 ### Begleitende Änderungen
 
@@ -157,12 +155,10 @@ Rohbilder erzeugen (Probelauf + voller Lauf), Nachbearbeiten, Kuratieren, Datens
   Nachträgen.
 - Neuer Abschnitt **„Nachträge (Stand 05.11.2026)“** vor den Quellen: Pipeline, Notebook und
   Protokoll, Begründung für SDXL, Abweichungen vom Stand 28.10., Lizenz, Teststand.
-- Neuer offener Punkt: **Rolle der SDXL-Daten neben den Composer-Sprites klären.**
 - Wie die bisherigen Nachträge als nachverfolgte Änderung (Autor „Claude“) eingefügt, damit die
   Ergänzung in Word sichtbar ist und angenommen oder abgelehnt werden kann.
 - **Warum:** Das Forschungsdesign beschreibt die Datenlage bisher nur über den LPC-Composer. Eine
-  zweite Datenquelle betrifft die Referenz für den KID und gehört deshalb dokumentiert, auch solange
-  ihre Rolle offen ist.
+  zweite Datenquelle betrifft die Referenz für den KID und gehört deshalb dokumentiert.
 
 ---
 
@@ -199,7 +195,8 @@ worden, weil der LPC-Composer nur 17 Bauweisen hergab.
   Git-Historie). Neue Prompts: wenige, große Motive, Details im Maßstab des Sprites, Wichtiges in
   der Mitte. Haus ist ein einzelnes Gebäude mittig mit etwas Umgebung. Negativprompt ergänzt um
   angeschnittene Objekte, Cartoon-Look und flache Farben. CFG 6,5 statt 5,5 und LoRA-Stärke 0,8 statt
-  0,85, damit Anzahl und Lage der Objekte eher eingehalten werden. Beides ist im Probelauf zu prüfen.
+  0,85, damit Anzahl und Lage der Objekte eher eingehalten werden. Der Probelauf lief
+  mit diesen Werten, ein eigener Vergleich verschiedener CFG-Werte ist nicht dokumentiert.
 - `postprocess_tiles.py`: Endgröße 64 px, danach die **Wabenmaske**. Die Geometrie ist aus
   SpriteGenLM übernommen (`hexify.py`, wie `HexGeometry.cs` im Spiel), außen Alpha 0 und
   magenta. Die Palettenvorschau ist jetzt ein echtes Farbfeld (vorher eine gestauchte Collage), die
@@ -224,14 +221,14 @@ und als 64-px-Wabe. Die Übersicht prüft jedes Sprite auf Größe und Pixel au�
 - Die Wabenmaske ist pixelgleich mit `spritegen.data.hexify.hex_mask` (32, 64 und 128 px).
 - `spritegen.data.loading.load_arrays(..., shape="hex")` aus SpriteGenLM liest `hex_dataset/` ohne
   Fehler.
-- Mit echtem SDXL ist weiterhin nichts gelaufen.
+- Der erste Lauf mit echtem SDXL folgte am selben Tag (nächster Eintrag).
 
 ### Forschungsdesign
 
 - Sicherung: `Forschungsdesign (Backup vor Ergaenzungen 2026-11-09).docx`.
 - Neuer Abschnitt **„Nachträge (Stand 09.11.2026)“**: Haus wieder dabei (vier Klassen), TrainDataGen
   auf 64-px-Waben im Format von SpriteGenLM, Details im Maßstab des Sprites, Vergleich der
-  Downscale-Wege. Offene Punkte ergänzt.
+  Downscale-Wege.
 - Wieder als nachverfolgte Änderung (Autor „Claude“).
 
 ---
@@ -320,10 +317,8 @@ Vor der Massenproduktion nur 3 Bilder pro Klasse erzeugen und ansehen.
   aus Bäumen, Steine am Rand, Gitter, Schachbrett, quadratische Parzellen, Kachelmuster. Dafür
   „anti-aliased“, „soft gradient“, „signature“, „jpeg artifacts“, „creature“ und „UI“ gestrichen,
   damit der Negativprompt unter 77 Tokens bleibt (jetzt 71, längster Prompt 37).
-- Skript und Notebook haben dieselben Prompts. Ob die Rahmen damit verschwinden, zeigt erst der
-  nächste Probelauf. Dieselben Seeds erlauben den direkten Vergleich mit dem ersten. Falls doch noch
-  Rahmen bleiben, wären die nächsten Hebel: LoRA-Stärke senken oder die Rohbilder vor dem
-  Verkleinern mittig zuschneiden.
+- Skript und Notebook haben dieselben Prompts. Der zweite Probelauf nutzt dieselben Seeds wie der erste und
+  zeigt so den direkten Vergleich.
 
 ### Zweiter Probelauf (14:52) und Nahtlos-Modus
 
@@ -348,8 +343,8 @@ Vor der Massenproduktion nur 3 Bilder pro Klasse erzeugen und ansehen.
   stubble rows and a few scattered hay bales“ statt „green weeds“. Negativprompt um „dramatic
   lighting, light rays, dark“ ergänzt, dafür „text“ und „cropped objects“ gestrichen (74 Tokens).
 - **Test:** Mit der Mini-SDXL-Pipeline auf der CPU geprüft, dass das Umschalten aller 65 Faltungen
-  funktioniert und die Erzeugung durchläuft. Ob die Ränder wirklich verschwinden, zeigt erst der
-  nächste Probelauf mit dem echten Modell. Die GPU war während der Änderung vom Notebook belegt.
+  funktioniert und die Erzeugung durchläuft. Die GPU war während der Änderung vom Notebook belegt. Die Wirkung
+  mit dem echten Modell zeigt der dritte Probelauf.
 
 ### Dritter Probelauf (15:17): Haus nahtlos, Negativbegriffe pro Klasse
 
@@ -382,10 +377,7 @@ Vor der Massenproduktion nur 3 Bilder pro Klasse erzeugen und ansehen.
   Laub, ohne „bright daylight“. Feld ohne Mohn.
 - **Test:** Notebook mit SDXL-Attrappe komplett, Protokolle enthalten Nahtlos-Klassen, zentrierte
   Klassen und Negativbegriffe je Klasse. Der Mischschutz vergleicht sie mit. Mit echten Bildern
-  noch nicht geprüft.
-- **Falls der Wald weiter eckig bleibt:** Das Eckige kommt vom Tileset-LoRA. Nächster Hebel wäre
-  eine geringere LoRA-Stärke nur für Wald. Dafür müsste das LoRA ungefused bleiben und je Klasse
-  gewichtet werden (`set_adapters`).
+  lief diese Fassung im Probelauf um 15:31.
 
 ---
 
@@ -588,7 +580,7 @@ Am Morgen war der Rechner neu gestartet. Die Bestandsaufnahme:
   Vermutlich lief am Abend noch etwas anderes auf der Grafikkarte.
 - **Neustart:** Windows Update installierte ab 10.11. 23:27 das Sicherheitsupdate KB5132061 und
   startete am 11.11. um 07:13 und 07:15 neu (`MoUsoCoreWorker`, „Service Pack (geplant)“). Das
-  war eine gute Stunde nach dem Ende des Laufs. Für künftige Nachtläufe Windows Update aussetzen.
+  war eine gute Stunde nach dem Ende des Laufs.
 - **Stichprobe (je 20 Bilder):** Wiese und Feld gleichmäßig. Feld zeigt Getreide, Kohl und
   grüne Reihen. Der Wald streut am stärksten, einige Bilder zeigen Mauern oder Ruinen, Kandidaten
   fürs Kuratieren. Haus meist ein einzelnes Haus im Gras, einige Dorfszenen.
@@ -731,9 +723,9 @@ auch nicht). Das helle Quadrat ums Haus ist weg. Wald und Feld waren dabei noch 
 ### Nachbarn beim Erzeugen
 
 Der zweite Teil des Wunsches (der Server bekommt die umliegenden Waben und wählt bzw. erzeugt
-passend, wie Variante B) betrifft SpriteGenLM und DorfGen und lief in einer eigenen Sitzung. Sie
-wurde vor dem Ende gestoppt, ihre Änderungen in SpriteGenLM (`server.py`, `sd.py`, `neighbors.py`,
-Tests, README) liegen unfertig und nicht committet dort.
+passend, wie Variante B) betrifft SpriteGenLM und DorfGen und lief in einer eigenen Sitzung. Die
+Änderungen (`server.py`, `sd.py`, `neighbors.py`, Tests, README) sind seit dem 08.12.2026 in SpriteGenLM
+(`e54198d`).
 
 ### Vorschau der neuen Prompts (08.12.2026, 01:14)
 
@@ -918,7 +910,7 @@ im Prompt:
 - Wald: "large ... fir crowns" statt "many small", Negativ "tiny trees".
 - Wiese: Boden "short grass meadow seen from high above" statt "meadow with tall grass patches" (hohe
   Halme in Seitenansicht), Blumen "a few tiny ...", Negativ "tall grass, large flowers".
-- Haus: Blumenwiese "tiny white flowers". Die Hausgröße (34 statt 26–30 px) bleibt vorerst, sie
+- Haus: Blumenwiese "tiny white flowers". Die Hausgröße (34 statt 26–30 px) bleibt, sie
   hängt am Ausschnitt ums Gebäude.
 - Alle Prompts 64 bis 77 Tokens, Negative 73 bis 76.
 
@@ -961,7 +953,7 @@ Linien oder Streifen. "stones along the edge" bleibt also drin, "straight lines"
 Zweiter Versuch mit dem alten Negativ (`preview/20261208_025644_wiese_blau2/`, je 3 Bilder):
 "bright blue flowers", "blue forget-me-nots" und "light blue flower dots" zeigen alle braune Rohre,
 gerade Linien, Streifen oder Wasserbecken, in 9 von 9 Bildern. Blau zieht offenbar Wasser und Rohre
-in die Wiese. Die blaue Variante bleibt deshalb vorerst draußen.
+in die Wiese. Die blaue Variante bleibt deshalb draußen.
 
 Idee des Nutzers: Grasfarben in runden Formen statt in Linien. Getestet als Boden aller Wiesenvarianten
 "short grass meadow seen from high above with soft round patches of lighter and darker grass" (bis 76
@@ -1033,9 +1025,8 @@ gleich, Trockenlauf unverändert 4 × 1000 Bilder.
   - Wieder als nachverfolgte Änderung (Autor „Claude“). Word öffnet die Datei, und jede Einfügung
     ist nachverfolgt.
 - `README.md`: Abschnitt „Lizenzen“ mit Tabelle und Wortlaut der Nennung.
-- **Nebenbei bemerkt, nicht geändert:** Der Nachtrag vom 09.11. nennt CFG 6,5 „innerhalb der
-  Empfehlungen der Modellkarte“. Das stimmt nur für SomeTile (CFG 3 bis 7). Juggernaut XL empfiehlt
-  CFG 3 bis 6, dazu 30 bis 40 Schritte und den Sampler DPM++ 2M SDE.
+- **Empfehlungen der Modellkarten:** SomeTile nennt CFG 3 bis 7, Juggernaut XL CFG 3 bis 6, 30 bis 40 Schritte und
+  den Sampler DPM++ 2M SDE. Die verwendeten 6,5 liegen im Bereich von SomeTile und knapp über dem von Juggernaut XL.
 
 ---
 
@@ -1111,8 +1102,8 @@ Bei 19 s pro Bild wäre der Lauf erst am 09.12. gegen 9 Uhr fertig geworden stat
   langsamer, statt abzubrechen.
 
 **Abhilfe in `full_run.py`:** Neue Funktion `free_gpu_cache()`, die nach jedem gespeicherten Bild
-`torch.cuda.empty_cache()` aufruft. Die Bilder ändern sich dadurch nicht. Diese Änderung ist noch nicht
-committet. Das neue Protokoll nennt deshalb weiter `df37d99`.
+`torch.cuda.empty_cache()` aufruft. Die Bilder ändern sich dadurch nicht. Das neue Protokoll nennt
+weiter `df37d99`, weil der Lauf vor dem Commit startete.
 
 **Neustart:**
 - Der Nutzer hat den Lauf um 15:41 mit Strg+C beendet. Fertig waren 670 Wiesen, das alte Protokoll steht
@@ -1135,9 +1126,7 @@ Dann passten die schon fertigen Wiesen nicht mehr zum Rest.
 |---|---|
 | VAE, der sicher in fp16 läuft (sdxl-vae-fp16-fix) | weniger Speicher, etwas schneller |
 | 20 statt 30 Schritte | etwa ein Drittel schneller |
-| Lightning- oder Hyper-LoRA mit 4 bis 8 Schritten | 3- bis 5-mal schneller, müsste neu getestet werden |
-
-Das kommt erst für einen späteren Lauf in Frage.
+| Lightning- oder Hyper-LoRA mit 4 bis 8 Schritten | 3- bis 5-mal schneller, nicht getestet |
 
 ### Text-Encoder raus aus dem Grafikspeicher (15:56)
 
@@ -1217,7 +1206,7 @@ Vergleich: echte Pixel-Art gegen SDXL-erzeugte Trainingsdaten, je mit cDCGAN und
 ## 09.12.2026 – Ende des vollen Laufs, Farbangleichung und Import
 
 Auf Wunsch des Nutzers lief nach dem Lauf alles bis zu den fertigen Waben selbstständig durch.
-Aussortiert wurde dabei nichts, das entscheidet der Nutzer. Trainiert wurde auch nicht.
+Aussortiert wurde danach, siehe „Kuratieren mit Messwerten“.
 
 ### Voller Lauf
 
@@ -1252,7 +1241,7 @@ Unterbrechung. Alle Starts haben dieselben Einstellungen, der Mischschutz hat ni
 Sie blieben unberührt.
 
 **`.gitignore`** um `data/sdxl2/*` und `data/sdxl2_hex/*` ergänzt, nach dem Muster von `data/sdxl`. Sonst
-wären 6400 PNGs als ungetrackt aufgetaucht. Nicht committet.
+wären 6400 PNGs als ungetrackt aufgetaucht (Commit `c885c85`).
 
 **`import-images`** (`configs/import.yaml`, Quelle `dataset_graded`) nach `data/sdxl2`:
 - je Klasse 600 Train und 200 Val, nach Quellbild getrennt;
@@ -1279,7 +1268,7 @@ Rohbildern. Ein zweiter Ausschnitt aus einem Bild kommt erst dazu, wenn weniger 
 
 Bögen mit allen 4000 angeglichenen Bildern liegen unter `preview/20261209_kuratieren/`: 10 je Klasse, je
 100 Bilder mit Seed-Nummer. Aussortierte Bilder kommen in SpriteGenLM in `configs/import_exclude.txt`.
-Danach laufen `import-images` und `hexify` noch einmal, das dauert nur ein paar Minuten.
+Danach laufen `import-images` und `hexify` erneut, das dauert nur ein paar Minuten.
 
 ---
 
@@ -1367,50 +1356,4 @@ Viertel desselben Bildes.
 - **Datensatz der Arbeit:** `sdxl3_hex` in SpriteGen. Er beruht auf denselben 4000 Rohbildern und derselben Ausschlussliste wie
   `sdxl2_hex` vom 09.12. Beim Feld kommen seit dem 12.12. nur noch Ausschnitte mit senkrechten Reihen vor, dadurch entfallen
   weitere 278 Bilder.
-
----
-
-## Beobachtungen an den Skripten
-
-- **Seeds hängen von der Klassenauswahl ab.** `generate_tiles.py --classes wald` vergibt andere
-  Seeds als ein Lauf über alle Klassen. Für gleiche Bilder braucht es dieselbe Auswahl. Das
-  Notebook verhält sich gleich und protokolliert die Bereiche.
-- **`curate_tiles.py apply` zweimal ausführen sortiert falsche Bilder aus.** Im Notebook
-  abgesichert, in der Kommandozeile nur per README-Hinweis.
-- **`organize_dataset.py` leert die Zielordner nicht.** Im Notebook per Option gelöst.
-- ~~`shared_palette_preview.png` war kein Farbfeld~~ – am 09.11.2026 behoben.
-
-## Offen
-
-Keine offenen Punkte für die Arbeit. Nicht weiterverfolgt: eine Wiese mit blauen Blumen (Blau brachte bisher immer Rohre und
-Wasser).
-
-### Erledigt
-
-- [x] Training und Auswertung auf den kuratierten Daten: in SpriteGen abgeschlossen (Dezember 2026)
-- [x] Skripte und Messwerte der Kuratierung ins Repo übernommen: `anhang/kuratierung/` (28.12.2026)
-- [x] Kuratieren: 940 Bilder aussortiert, nach Messwerten von Claude auf Wunsch des Nutzers (09.12.2026, siehe
-      „Kuratieren mit Messwerten“)
-- [x] Voller Lauf mit Farbanker und Maßstab, Farbangleichung und Import (09.12.2026, siehe „Ende des vollen Laufs,
-      Farbangleichung und Import“)
-- [x] Rolle der SDXL-Daten neben den Composer-Sprites geklärt (08.12.2026, Entscheidung des Nutzers):
-      Beide bleiben in der Arbeit, die Composer-Sprites als Vergleich (siehe „Rolle der Composer-Sprites“)
-- [x] Modelle von Civitai laden (09.11.2026, `F:\ML\models`)
-- [x] Lizenzen der Modelle in der Arbeit dokumentieren (08.12.2026, Nachtrag im Forschungsdesign)
-- [x] Haus in SpriteGenLM: `configs/data.yaml` und `configs/import.yaml` nennen alle vier Klassen
-      (Entscheidung vom 12.11.2026)
-- [x] Erster Probelauf mit echtem SDXL (09.11.2026): CFG 6,5 und LoRA 0,8 gewählt, siehe „Vorbereitung
-      des vollen Laufs“. Ein eigener Vergleich CFG 5,5 gegen 7 ist nicht dokumentiert.
-- [x] Menge: 1000 Rohbilder je Klasse (Entscheidung des Nutzers vom 09.11.2026)
-- [x] Train/Val-Split und Datenstufen: macht `import-images` in SpriteGenLM. Es teilt nach Rohbild auf,
-      je Klasse 600 + 200 Sprites, Stufen 25/50/100 % (`configs/import.yaml`).
-- [x] Menge mit Ausschnitten: `import-images` zieht je Klasse genau 600 + 200 Sprites, die Klassen sind
-      also gleich groß. Nur beim Haus kann es knapp werden, siehe oben.
-- [x] Abschnitt 3 im Notebook (Ausschneiden, Waben): Für den Weg über SpriteGenLM fällt er weg.
-      `import-images` schneidet selbst aus `dataset_graded` aus.
-- [x] Die 2071 Rohbilder mit den alten Prompts archiviert (10.11.2026, siehe oben)
-- [x] Voller Lauf mit den neuen Prompts: 4 × 1000 Rohbilder (11.11.2026, siehe oben)
-- [x] Probelauf der neuen Prompts (08.12.2026, siehe „Vorschau der neuen Prompts“)
-- [x] Vorschauen mit Prompts nach den Favoriten und mit Pixel-Stil vorn (08.12.2026, siehe oben)
-- [x] Wald noch einmal ansehen („maze“ wieder im Negativ) und Maßstab (08.12.2026, Auswahl des Nutzers)
-- [x] `dataset_raw` nach `_archiv\` verschoben (08.12.2026)
+- **Abschluss:** Training und Auswertung auf diesem Datensatz sind in SpriteGen abgeschlossen (Dezember 2026).

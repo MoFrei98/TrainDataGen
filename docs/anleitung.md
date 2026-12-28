@@ -229,6 +229,9 @@ Klassen, Prompts und Negativprompt stehen in `CLASSES` und `NEGATIVE_PROMPT` in 
 genauso wie in der Parameterzelle des Notebooks (`build_prompt` mit `LIGHTING`, `COLOR_ANCHOR` und
 `STYLE_ANCHOR`).
 
+Die Seed-Bereiche zählen über die gewählten Klassen hoch. Mit `--classes` kann eine Klasse deshalb andere
+Seeds bekommen als im Lauf über alle Klassen. Dieselben Bilder entstehen nur mit derselben Auswahl und Anzahl.
+
 **Neue Prompts erst ausprobieren:** `prompt_preview.py` erzeugt jede Variante mit ein paar Seeds
 (ab 90000, kollidiert nicht mit dem Datensatz) nach `preview/<zeit>_<name>/` und legt je Klasse einen
 Bogen an: links die Rohbilder, rechts ein Viertel als 64-px-Wabe. Der Rohordner bleibt unberührt.
@@ -380,6 +383,8 @@ Sie gehören zur Methodik, also beim Abschluss eines Datensatzes mitsichern.
 ```powershell
 .venv\Scripts\python.exe pipeline\organize_dataset.py
 ```
+
+Das Skript leert die Zielordner nicht. Vor einem neuen Datensatz den alten Inhalt entfernen, im Notebook geht das per Option.
 
 - `hex_dataset/<klasse>/` – die fertigen 64×64-Waben, ein Ordner pro Klasse. Das ist das Format von
   SpriteGen `data/hex/train`: Dort lesen der cDCGAN- und der LoRA-Trainer denselben Ordner, der
