@@ -27,14 +27,7 @@ KandooAI/RunDiffusion und SomeTile von DotoroDev ([Lizenzen](docs/lizenzen.md)).
 
 ## Einordnung
 
-```mermaid
-flowchart LR
-    subgraph T["TrainDataGen (dieses Repo)"]
-        A["Rohbilder erzeugen"] --> B["Farben angleichen"] --> C["Fehlgriffe aussortieren"]
-    end
-    C --> S["SpriteGen: Datensatz, Training, Auswertung"]
-    S --> D["DorfGen: Spiel als Demonstrator"]
-```
+**TrainDataGen** (Bilder) → **SpriteGen** (Datensatz, Training, Auswertung) → **DorfGen** (Spiel)
 
 | Projekt | Aufgabe | Abschnitt der Arbeit |
 |---|---|---|
