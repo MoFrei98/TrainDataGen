@@ -3,7 +3,7 @@ postprocess_tiles.py
 ---------------------
 Verwandelt die rohen SDXL-Generierungen (1024x1024, "falsches" Pixel-Art-
 Aussehen mit weichen Kanten) in echte, stilkonsistente Pixel-Art-Sprites in
-Wabenform, wie sie das Spiel DorfGen und die Trainer in SpriteGenLM erwarten.
+Wabenform, wie sie das Spiel DorfGen und die Trainer in SpriteGen erwarten.
 
 Eingang sind entweder die Ausschnitte aus crop_cells.py (512x512, beim Haus 512
 bis 1024 px; Standard im Notebook, hier per --raw-dir
@@ -36,10 +36,8 @@ Ein Vergleich am 09.11.2026 hat gezeigt: Direkt auf 64 px wirkt ruhiger, aber
 Konturen und Glanzlichter verblassen. Der Weg über 128 px behält mehr Kontrast.
 
 Für noch schärfere/präzisere Ergebnisse (echte Pixelraster-Erkennung) siehe die
-Alternativen in README.md (pixelart-cleaner, pixeldetector) - bewusst nicht
-in dieses Skript übernommen, u.a. wegen der GPL-3.0-Lizenz von pixelart-cleaner
-(für dein eigenes Repo relevant, falls du den Code direkt einbindest statt nur
-als externes Tool aufzurufen).
+Alternativen in docs/designentscheidungen.md (pixelart-cleaner, pixeldetector) - bewusst nicht
+in dieses Skript übernommen, u.a. wegen der GPL-3.0-Lizenz von pixelart-cleaner.
 
 Benötigt: Pillow, numpy
 """
@@ -61,7 +59,7 @@ DEFAULT_PALETTE_COLORS = 32
 PALETTE_SAMPLE_SIZE = 60  # wie viele Rohbilder zur Palettenberechnung herangezogen werden
 
 HEX_MASK = True                # Sprite in Wabenform bringen
-BACKGROUND = (255, 0, 255)     # Farbe außerhalb der Wabe, wie SpriteGenLM configs/data.yaml
+BACKGROUND = (255, 0, 255)     # Farbe außerhalb der Wabe, wie SpriteGen configs/data.yaml
 
 # Breite (Kante zu Kante) je Höhe (Spitze zu Spitze), wie HexGeometry.WidthPerHeight in DorfGen
 WIDTH_PER_HEIGHT = math.sqrt(3) / 2
@@ -70,7 +68,7 @@ WIDTH_PER_HEIGHT = math.sqrt(3) / 2
 def hex_mask(width: int, height: int) -> np.ndarray:
     """Pixel [height, width] (bool), die die größte mittige Wabe mit Spitze oben mit einer Fläche berühren.
 
-    Gleiche Geometrie wie SpriteGenLM (spritegen/data/hexify.py) und das Spiel (HexGeometry.cs):
+    Gleiche Geometrie wie SpriteGen (spritegen/data/hexify.py) und das Spiel (HexGeometry.cs):
     Bei 64x64 px ist die Wabe 64 px hoch und 55,4 px breit, 2764 von 4096 Pixeln gehören dazu.
     Wabe und Pixel sind konvex und überlappen genau dann, wenn sich ihre Projektionen auf jede
     Kantennormale beider Formen überlappen (Trennachsensatz).

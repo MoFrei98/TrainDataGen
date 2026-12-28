@@ -33,12 +33,12 @@ Bild nach, in CIELAB (Abstände dort entsprechen ungefähr dem, was das Auge sie
 Gemessen wird auf einer 128-px-Verkleinerung, angewandt auf das volle Bild. Dateinamen, Unterordner
 (eine Klasse je Ordner, _rejected/ bleibt außen vor) und die Erzeugungsprotokolle
 (generation_params_*.json) werden übernommen, so erkennen crop_cells.py und import-images in
-SpriteGenLM auch im angeglichenen Ordner, welche Klassen nahtlos sind und wie sie entstanden.
+SpriteGen auch im angeglichenen Ordner, welche Klassen nahtlos sind und wie sie entstanden.
 
 Aufruf im Projektordner:
-    .venv\\Scripts\\python.exe grade_colors.py                  dataset_raw -> dataset_graded
-    .venv\\Scripts\\python.exe grade_colors.py --preview 6      nur Vorher-nachher-Bogen (grading_preview.png)
-    .venv\\Scripts\\python.exe grade_colors.py --saturation 0.75 --strength 0.9 --color-strength 0.6
+    .venv\\Scripts\\python.exe pipeline\\grade_colors.py                  dataset_raw -> dataset_graded
+    .venv\\Scripts\\python.exe pipeline\\grade_colors.py --preview 6      nur Vorher-nachher-Bogen (grading_preview.png)
+    .venv\\Scripts\\python.exe pipeline\\grade_colors.py --saturation 0.75 --strength 0.9 --color-strength 0.6
 
 Jeder Lauf gleicht alle Bilder neu an (etwa 15 Minuten für 4 × 1000 Bilder): Das Ziel einer Klasse
 hängt von allen ihren Bildern ab, und nach einem neuen Rohlauf tragen neue Bilder dieselben Namen wie

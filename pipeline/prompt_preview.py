@@ -14,9 +14,9 @@ dem Notebook, also mit denselben Licht-, Farb- und Stil-Ankern:
               "negative": "path, road, ..."}}
 
 Aufruf im Projektordner (vorher den Notebook-Kernel beenden, sonst ist der Grafikspeicher belegt):
-    .venv\\Scripts\\python.exe prompt_preview.py --classes wald feld
-    .venv\\Scripts\\python.exe prompt_preview.py --seeds 2                       alle Klassen
-    .venv\\Scripts\\python.exe prompt_preview.py --candidates kandidaten.json --name wald_test
+    .venv\\Scripts\\python.exe pipeline\\prompt_preview.py --classes wald feld
+    .venv\\Scripts\\python.exe pipeline\\prompt_preview.py --seeds 2                       alle Klassen
+    .venv\\Scripts\\python.exe pipeline\\prompt_preview.py --candidates kandidaten.json --name wald_test
 
 Ergebnis unter <WORK_DIR>/preview/<Zeit>_<Name>/: Rohbilder je Klasse, params.json und je Klasse ein
 Bogen vorschau_<klasse>.png. Jede Zeile ist eine Variante, links die Rohbilder, rechts je ein

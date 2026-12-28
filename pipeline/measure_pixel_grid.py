@@ -1,19 +1,18 @@
 """
 measure_pixel_grid.py
 ----------------------
-Misst, wie viele "echte" Pixel in deinen SDXL-Rohbildern überhaupt stecken.
+Misst, wie viele "echte" Pixel in den SDXL-Rohbildern überhaupt stecken.
 
 Hintergrund: Ein Pixel-Art-LoRA malt in ein 1024x1024-Bild ein simuliertes
 Pixelraster - z.B. 128x128 "Fake-Pixel" à 8x8 echte Pixel. Dieses Raster ist
-die eigentliche Informationsmenge im Bild. Skalierst du auf eine Zielgröße
-herunter, die FEINER ist als dieses Raster, erfindest du Pixel, die es im
-Bild nicht gibt: jeder Zielpixel liegt dann teils auf dem einen, teils auf
+die eigentliche Informationsmenge im Bild. Eine Zielgröße, die FEINER ist als
+dieses Raster, erfindet beim Verkleinern Pixel, die es im Bild nicht gibt: jeder Zielpixel liegt dann teils auf dem einen, teils auf
 dem nächsten Fake-Pixel, und genau daraus entstehen die ausgefransten,
 viereckigen Treppchen-Muster in den fertigen Sprites.
 
 Das Skript bestimmt die Rasterweite über die Autokorrelation des
 Kantenprofils (gleiches Prinzip wie pixelart-cleaner, nur minimal) und
-rechnet dir direkt die passende CROP_SIZE aus.
+berechnet daraus die passende CROP_SIZE.
 
 Als Raster zählt nur ein echter Gipfel der Autokorrelation (siehe
 MIN_PROMINENCE). Die Spalte "Treffer" zeigt, in wie vielen Bildern einer
@@ -21,9 +20,9 @@ gefunden wurde. Bei weniger als der Hälfte haben die Bilder kein
 durchgehendes Raster, dann ist die Empfehlung nicht belastbar.
 
 Aufruf (im Projektordner, venv aktiv):
-    python measure_pixel_grid.py                       # nimmt dataset_raw/ auf F:
-    python measure_pixel_grid.py --raw-dir F:\\ML\\train_data_gen\\dataset_raw
-    python measure_pixel_grid.py --final-size 64 --per-class 15
+    python pipeline/measure_pixel_grid.py                       # nimmt dataset_raw/ auf F:
+    python pipeline/measure_pixel_grid.py --raw-dir F:\\ML\\train_data_gen\\dataset_raw
+    python pipeline/measure_pixel_grid.py --final-size 64 --per-class 15
 
 Benötigt: Pillow, numpy
 """

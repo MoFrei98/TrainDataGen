@@ -1,7 +1,7 @@
 """
 crop_cells.py
 --------------
-Neuer Zwischenschritt zwischen generate_tiles.py und postprocess_tiles.py.
+Zwischenschritt zwischen generate_tiles.py und postprocess_tiles.py.
 
 Problem, das dieser Schritt löst
 --------------------------------
@@ -29,11 +29,11 @@ gleich vier Dinge auf einmal:
      Ausschnitt mit dem Gebäude (512 bis 1024 px), damit es ganz in die Wabe
      passt.
   4. Aus einer Generierung werden mehrere Sprites -> entsprechend weniger
-     Generierungen für dieselbe Datensatzgröße (deine 10-h-Laufzeit).
+     Generierungen und Rechenzeit für dieselbe Datensatzgröße.
 
 WICHTIG für die Methodik: Mehrere Ausschnitte aus demselben Rohbild sind stark
 korreliert. Sie dürfen deshalb NICHT auf Training und Validierung aufgeteilt
-werden, sonst hast du Data Leakage zwischen den Splits. Dieses Skript schreibt
+werden, sonst entsteht Data Leakage zwischen den Splits. Dieses Skript schreibt
 dafür crop_sources.json mit der Zuordnung Ausschnitt -> Quellbild; beim Bauen
 der Splits nach Quellbild gruppieren. Das Quellbild steht auch im Dateinamen:
 wiese_01000_c2.png stammt aus wiese_01000.png.
@@ -48,13 +48,13 @@ Mit --only bleiben die Einträge der anderen Klassen in crop_sources.json erhalt
 
 Aufruf
 ------
-    python crop_cells.py                       # dataset_raw/ -> dataset_cropped/ (auf F:)
-    python crop_cells.py --crop-size 512 --crops 4
-    python crop_cells.py --only feld           # nur eine Klasse (zum Testen)
+    python pipeline/crop_cells.py                       # dataset_raw/ -> dataset_cropped/ (auf F:)
+    python pipeline/crop_cells.py --crop-size 512 --crops 4
+    python pipeline/crop_cells.py --only feld           # nur eine Klasse (zum Testen)
 
-Danach den bestehenden Postprocess auf den neuen Ordner loslassen:
+Danach die Ausschnitte in Pixel-Art umrechnen:
 
-    python postprocess_tiles.py --raw-dir F:\\ML\\train_data_gen\\dataset_cropped
+    python pipeline/postprocess_tiles.py --raw-dir F:\\ML\\train_data_gen\\dataset_cropped
 
 Benötigt: Pillow, numpy
 """
@@ -435,7 +435,7 @@ def main() -> None:
     print(f"\n{total} Ausschnitte geschrieben nach {args.out_dir}")
     print(f"Zuordnung Ausschnitt -> Quellbild: {mapping_path}")
     print("\nNächster Schritt:")
-    print(f"    python postprocess_tiles.py --raw-dir {args.out_dir}")
+    print(f"    python pipeline/postprocess_tiles.py --raw-dir {args.out_dir}")
 
 
 if __name__ == "__main__":

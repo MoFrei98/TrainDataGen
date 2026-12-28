@@ -6,6 +6,31 @@ Was in TrainDataGen getan wurde und warum. Neue Einträge kommen unten dazu.
 2D-Pixel-Art-Tile-Sprites: LoRA-Finetuning im Vergleich zu einer GAN-Baseline“ erzeugen, und zwar
 für beide Modelle: das SD-1.5-LoRA und das cDCGAN.
 
+Ältere Einträge nennen Namen und Orte von damals: SpriteGenLM heißt heute
+[SpriteGen](https://github.com/MoFrei98/SpriteGen), und die Skripte liegen seit dem 28.12.2026 unter `pipeline/`.
+
+## Inhalt
+
+- [05.11.2026 – Projekt angelegt](#05112026--projekt-angelegt)
+- [05.11.2026 – Notebook workflow.ipynb](#05112026--notebook-workflowipynb)
+- [05.11.2026 – Forschungsdesign aktualisiert](#05112026--forschungsdesign-aktualisiert)
+- [09.11.2026 – Umstellung auf 64-px-Waben, Haus wieder dabei](#09112026--umstellung-auf-64-px-waben-haus-wieder-dabei)
+- [09.11.2026 – Probelauf mit 3 Bildern pro Klasse vorbereitet](#09112026--probelauf-mit-3-bildern-pro-klasse-vorbereitet)
+- [09.11.2026 – Alles auf F:, Prompts ohne Rahmen](#09112026--alles-auf-f-prompts-ohne-rahmen)
+- [09.11.2026 – Vorbereitung des vollen Laufs](#09112026--vorbereitung-des-vollen-laufs)
+- [10.11.2026 – Ausschneiden statt Stauchen, einheitliche Prompts](#10112026--ausschneiden-statt-stauchen-einheitliche-prompts)
+- [11.11.2026 – Voller Lauf fertig, Haus-Ausschnitt über den Rand](#11112026--voller-lauf-fertig-haus-ausschnitt-über-den-rand)
+- [27.11.2026 – full_run.py: nur x Bilder einer Klasse](#27112026--full_runpy-nur-x-bilder-einer-klasse)
+- [07.12.2026 – Eine Welt statt Flickenteppich: Farben, Maßstab, Wald und Feld neu](#07122026--eine-welt-statt-flickenteppich-farben-maßstab-wald-und-feld-neu)
+- [08.12.2026 – Lizenzen der Bildmodelle im Forschungsdesign](#08122026--lizenzen-der-bildmodelle-im-forschungsdesign)
+- [08.12.2026 – Voller Lauf mit Farbanker und Maßstab](#08122026--voller-lauf-mit-farbanker-und-maßstab)
+- [08.12.2026 – Rolle der Composer-Sprites](#08122026--rolle-der-composer-sprites)
+- [09.12.2026 – Ende des vollen Laufs, Farbangleichung und Import](#09122026--ende-des-vollen-laufs-farbangleichung-und-import)
+- [09.12.2026 – Kuratieren mit Messwerten](#09122026--kuratieren-mit-messwerten)
+- [28.12.2026 – Repo öffentlich, aufgeräumt für die Abgabe](#28122026--repo-öffentlich-aufgeräumt-für-die-abgabe)
+- [Beobachtungen an den Skripten](#beobachtungen-an-den-skripten)
+- [Offen](#offen)
+
 ---
 
 ## 05.11.2026 – Projekt angelegt
@@ -61,7 +86,7 @@ Designentscheidungen auf ein README, das es noch nicht gab.
 
 ### GitHub
 
-- Privates Repository [MoFrei98/TrainDataGen](https://github.com/MoFrei98/TrainDataGen). Es ist
+- Privates Repository (seit 28.12.2026 öffentlich) [MoFrei98/TrainDataGen](https://github.com/MoFrei98/TrainDataGen). Es ist
   privat, weil die Arbeit noch läuft. Öffentlich machen geht jederzeit.
 - Die GitHub CLI (`gh` 2.103.3) wurde per winget installiert und angemeldet. Das Repository wurde im
   Browser angelegt, wo der Nutzer schon angemeldet war. Gepusht wird über die Anmeldung von `gh`.
@@ -1328,6 +1353,23 @@ Viertel desselben Bildes.
 
 ---
 
+## 28.12.2026 – Repo öffentlich, aufgeräumt für die Abgabe
+
+- **Anlass:** Das Repo ist jetzt öffentlich und dient der Bachelorarbeit als digitaler Anhang.
+- **Aufbau:** Skripte und Notebook liegen in `pipeline/`, die Belege zur Arbeit in `anhang/`, alles Weitere in `docs/`. An den
+  Skripten haben sich nur Kommentare, Hilfetexte und Meldungen geändert, keine Logik.
+- **README:** jetzt eine kurze Übersicht. Die alte README ist aufgeteilt in `docs/anleitung.md`, `docs/prompts.md`,
+  `docs/designentscheidungen.md` und `docs/lizenzen.md`.
+- **Anhang:** die fünf Protokolle des vollen Laufs, das Protokoll der Farbangleichung und die Kuratierung (Messwerte, Regeln,
+  Ausschlussliste, Bögen, Skripte). Bisher lagen sie nur im Datenordner. Die Bögen sind als JPEG gespeichert.
+- **Geprüft:** `regeln.py` erzeugt aus den Messwerten im Anhang genau die Ausschlussliste mit 940 Bildern. Die Liste stimmt mit
+  `configs/import_exclude.txt` in SpriteGen überein.
+- **Datensatz der Arbeit:** `sdxl3_hex` in SpriteGen. Er beruht auf denselben 4000 Rohbildern und derselben Ausschlussliste wie
+  `sdxl2_hex` vom 09.12. Beim Feld kommen seit dem 12.12. nur noch Ausschnitte mit senkrechten Reihen vor, dadurch entfallen
+  weitere 278 Bilder.
+
+---
+
 ## Beobachtungen an den Skripten
 
 - **Seeds hängen von der Klassenauswahl ab.** `generate_tiles.py --classes wald` vergibt andere
@@ -1340,44 +1382,17 @@ Viertel desselben Bildes.
 
 ## Offen
 
-Am 08.12.2026 durchgesehen und nach Themen geordnet. Ob ein Punkt erledigt ist, wurde am Stand von
-SpriteGenLM geprüft (`bcf6782`, nur gelesen).
-
-### Voller Lauf und danach (in dieser Reihenfolge)
-
-- [x] Alle vier Klassen neu erzeugen: fertig am 09.12. um 02:46, 4 × 1000 Rohbilder (siehe „Ende des
-      vollen Laufs, Farbangleichung und Import“)
-- [x] `grade_colors.py` mit STRENGTH 0.8: `dataset_raw` -> `dataset_graded` (09.12.)
-- [x] Erster Import ohne Aussortieren: `import-images` -> `data/sdxl2`, `hexify` -> `data/sdxl2_hex` (09.12.)
-- [x] Kuratieren: 940 Bilder aussortiert, nach Messwerten von Claude auf Wunsch des Nutzers (09.12.,
-      siehe „Kuratieren mit Messwerten“)
-- [x] Haus: 930 Rohbilder bleiben, mehr als die nötigen 800
-- [x] Wald-Sprites ohne Baum: Bilder mit einem fast leeren Viertel sind aussortiert (`dunkel_min`)
-- [x] `import-images` und `hexify` mit der Liste noch einmal (09.12.)
-- [ ] Neu trainieren auf `data/sdxl2_hex/train`: `gan-sdxl-002` und `lora-sdxl-002` laufen seit 09.12.,
-      13:37, nacheinander, gestartet von der SpriteGenLM-Sitzung, Grafikkarte bis etwa 15:15 belegt
-- [x] In SpriteGenLM committet und gepusht: `.gitignore` (`data/sdxl2/*`, `data/sdxl2_hex/*`) und
-      `configs/import_exclude.txt` (`c885c85`, 09.12., von der SpriteGenLM-Sitzung). Dort geprüft: kein
-      aussortiertes Bild steckt in `data/sdxl2/manifest.csv`.
-- [ ] Skripte fürs Kuratieren ins Repo übernehmen? Liegen bisher nur unter
-      `preview/20261209_kuratieren_auto/skripte/`
-- [x] Änderungen am Lauf committet (`free_gpu_cache`, `encode_prompts`, `slim_down`, `580132c`, 09.12.)
-
-### Forschungsdesign und Bachelorarbeit
-
-- [ ] Beide Datenquellen und den Vergleich beschreiben: Composer-Sprites (echte LPC-Pixel-Art) gegen
-      SDXL-Daten, je mit cDCGAN und LoRA trainiert und gegen die eigenen Trainingsdaten ausgewertet
-      (siehe „Rolle der Composer-Sprites“)
-- [ ] Namensnennung von Juggernaut XL in die Methodik übernehmen
-- [ ] Ausschneiden nachtragen (Datenaufbereitung, Split nach Rohbild)
-- [ ] Farbangleichung und gemeinsame Palette nachtragen (Datenaufbereitung)
-
-### Später
-
-- [ ] Blaue Wiese noch einmal versuchen (Blau brachte bisher immer Rohre und Wasser)
+Keine offenen Punkte für die Arbeit. Nicht weiterverfolgt: eine Wiese mit blauen Blumen (Blau brachte bisher immer Rohre und
+Wasser).
 
 ### Erledigt
 
+- [x] Training und Auswertung auf den kuratierten Daten: in SpriteGen abgeschlossen (Dezember 2026)
+- [x] Skripte und Messwerte der Kuratierung ins Repo übernommen: `anhang/kuratierung/` (28.12.2026)
+- [x] Kuratieren: 940 Bilder aussortiert, nach Messwerten von Claude auf Wunsch des Nutzers (09.12.2026, siehe
+      „Kuratieren mit Messwerten“)
+- [x] Voller Lauf mit Farbanker und Maßstab, Farbangleichung und Import (09.12.2026, siehe „Ende des vollen Laufs,
+      Farbangleichung und Import“)
 - [x] Rolle der SDXL-Daten neben den Composer-Sprites geklärt (08.12.2026, Entscheidung des Nutzers):
       Beide bleiben in der Arbeit, die Composer-Sprites als Vergleich (siehe „Rolle der Composer-Sprites“)
 - [x] Modelle von Civitai laden (09.11.2026, `F:\ML\models`)

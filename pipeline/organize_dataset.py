@@ -6,16 +6,16 @@ sind schon aus den Klassenordnern entfernt) und baut daraus:
 
   hex_dataset/<klasse>/*.png       64x64-Waben (RGBA, außerhalb durchsichtig und in
                                    der Hintergrundfarbe). Genau das Format von
-                                   SpriteGenLM data/hex/train, das dort der
+                                   SpriteGen data/hex/train, das dort der
                                    cDCGAN- UND der LoRA-Trainer lesen (der
                                    LoRA-Trainer vergrößert selbst x8 auf 512 px).
   lora_dataset/images/*.png        dieselben Sprites, x8 per Nearest auf 512 px,
                                    auf der Hintergrundfarbe (RGB)
   lora_dataset/metadata.jsonl      eine Caption je Bild (Hugging-Face-imagefolder),
-                                   für LoRA-Trainer außerhalb von SpriteGenLM
+                                   für LoRA-Trainer außerhalb von SpriteGen
 
 Beide Modelle bekommen damit dieselben Sprites (Fairness-Protokoll im
-Forschungsdesign). Die Captions sind wie in SpriteGenLM configs/lora.yaml ein
+Forschungsdesign). Die Captions sind wie in SpriteGen configs/lora.yaml ein
 fester Stil-Token plus Klassenwort, damit das LoRA nur die Klasse als
 Information bekommt - genau wie das Label beim GAN.
 """
@@ -30,7 +30,7 @@ from PIL import Image
 import postprocess_tiles as pp
 from paths import DATA_DIR  # alle Daten auf F:, nicht auf C:
 
-# Wie SpriteGenLM configs/lora.yaml: englische Wörter, weil SD 1.5 sie kennt
+# Wie SpriteGen configs/lora.yaml: englische Wörter, weil SD 1.5 sie kennt
 CAPTIONS = {
     "wiese": "pixeltile, meadow",
     "wald": "pixeltile, forest",
@@ -52,7 +52,7 @@ def build_hex_dataset(src: Path, out_dir: Path) -> None:
         for img_path in sorted(class_dir.glob("*.png")):
             shutil.copy2(img_path, dest / img_path.name)
             total += 1
-    print(f"Hex-Dataset (GAN + LoRA in SpriteGenLM): {total} Bilder -> {out_dir}")
+    print(f"Hex-Dataset (GAN + LoRA in SpriteGen): {total} Bilder -> {out_dir}")
 
 
 def to_lora_image(path: Path, upscale: int) -> Image.Image:

@@ -1,0 +1,117 @@
+{
+  "tool": "full_run.py",
+  "start": "2026-12-08T15:42:38",
+  "git_commit": "df37d99",
+  "checkpoint": "F:\\ML\\models\\JuggernautXL_Ragnarok_ByRunDiffusion.safetensors",
+  "lora": "F:\\ML\\models\\SomeTile_Tile-set.safetensors",
+  "lora_scale": 0.8,
+  "scheduler": "EulerAncestralDiscreteScheduler",
+  "resolution": 1024,
+  "steps": 30,
+  "cfg_scale": 6.5,
+  "negative_prompt": "blurry, smooth shading, soft gradient, airbrushed, painting, illustration, photo, photorealistic, 3d render, isometric, watermark, low quality, character, person, cartoon, dramatic lighting, dark",
+  "seamless_classes": [
+    "wiese",
+    "wald",
+    "feld",
+    "haus"
+  ],
+  "center_classes": [
+    "haus"
+  ],
+  "class_negative": {
+    "wiese": "frame, border, stones along the edge, grid, checkerboard, stripes, rows, hedges, fence, path, tall grass, large flowers",
+    "wald": "path, road, tree trunks, fallen logs, stone wall, paving stones, bare soil, tree stumps, hedges, maze, tiny trees, snow",
+    "feld": "red flowers, large plants, bricks, fabric, stone tiles, walls, pipes, water, grid, checkerboard, frame, border",
+    "haus": "path, dirt path, footpath, road, fence, wall, fenced yard, frame, border, grid, village, multiple houses"
+  },
+  "num_images_per_class": 1000,
+  "seed_start": 1000,
+  "seed_ranges": {
+    "wiese": [
+      1000,
+      1999
+    ],
+    "wald": [
+      3000,
+      3999
+    ],
+    "feld": [
+      5000,
+      5999
+    ],
+    "haus": [
+      7000,
+      7999
+    ]
+  },
+  "only": [
+    "wiese",
+    "wald",
+    "feld",
+    "haus"
+  ],
+  "count": 1000,
+  "prompts": {
+    "wiese": [
+      "sometile, 16-bit pixel art, flat color shading, hard pixel edges, limited color palette, top-down rpg terrain, seamless, short grass meadow seen from high above, a few tiny red poppies, soft natural daylight, even lighting, consistent muted natural colors, sage green grass, earthy browns",
+      "sometile, 16-bit pixel art, flat color shading, hard pixel edges, limited color palette, top-down rpg terrain, seamless, short grass meadow seen from high above, a few tiny yellow dandelions, soft natural daylight, even lighting, consistent muted natural colors, sage green grass, earthy browns",
+      "sometile, 16-bit pixel art, flat color shading, hard pixel edges, limited color palette, top-down rpg terrain, seamless, short grass meadow seen from high above, a few tiny white clover flowers, soft natural daylight, even lighting, consistent muted natural colors, sage green grass, earthy browns",
+      "sometile, 16-bit pixel art, flat color shading, hard pixel edges, limited color palette, top-down rpg terrain, seamless, short grass meadow seen from high above, a few tiny purple wildflowers, soft natural daylight, even lighting, consistent muted natural colors, sage green grass, earthy browns",
+      "sometile, 16-bit pixel art, flat color shading, hard pixel edges, limited color palette, top-down rpg terrain, seamless, short grass meadow seen from high above, a few tiny white daisies far apart, soft natural daylight, even lighting, consistent muted natural colors, sage green grass, earthy browns",
+      "sometile, 16-bit pixel art, flat color shading, hard pixel edges, limited color palette, top-down rpg terrain, seamless, short grass meadow seen from high above, a few small patches of darker green clover, soft natural daylight, even lighting, consistent muted natural colors, sage green grass, earthy browns"
+    ],
+    "wald": [
+      "sometile, 16-bit pixel art, flat color shading, hard pixel edges, limited color palette, top-down rpg terrain, seamless, pine forest seen from directly above, medium-sized fir trees close together, soft natural daylight, even lighting, consistent muted natural colors, sage green grass, earthy browns",
+      "sometile, 16-bit pixel art, flat color shading, hard pixel edges, limited color palette, top-down rpg terrain, seamless, dense pine forest seen from directly above, medium-sized fir trees in little groups with grass between them, soft natural daylight, even lighting, consistent muted natural colors, sage green grass, earthy browns",
+      "sometile, 16-bit pixel art, flat color shading, hard pixel edges, limited color palette, top-down rpg terrain, seamless, sparse pine forest seen from directly above, several medium-sized fir trees with grass between them, soft natural daylight, even lighting, consistent muted natural colors, sage green grass, earthy browns"
+    ],
+    "feld": [
+      "sometile, 16-bit pixel art, flat color shading, hard pixel edges, limited color palette, top-down rpg terrain, seamless, farmland soil with soft curved furrows, a few patches of golden wheat, soft natural daylight, even lighting, consistent muted natural colors, sage green grass, earthy browns",
+      "sometile, 16-bit pixel art, flat color shading, hard pixel edges, limited color palette, top-down rpg terrain, seamless, harvested wheat field seen from directly above, short pale stubble in long soft rows, soft natural daylight, even lighting, consistent muted natural colors, sage green grass, earthy browns",
+      "sometile, 16-bit pixel art, flat color shading, hard pixel edges, limited color palette, top-down rpg terrain, seamless, golden wheat field seen from directly above, long straight rows of ripe wheat with narrow strips of grass between them, soft natural daylight, even lighting, consistent muted natural colors, sage green grass, earthy browns",
+      "sometile, 16-bit pixel art, flat color shading, hard pixel edges, limited color palette, top-down rpg terrain, seamless, barley field seen from directly above, long straight rows of pale golden barley with narrow strips of grass between them, soft natural daylight, even lighting, consistent muted natural colors, sage green grass, earthy browns"
+    ],
+    "haus": [
+      "sometile, 16-bit pixel art, flat color shading, hard pixel edges, limited color palette, top-down rpg terrain, seamless, open grass meadow, a small cottage with a thatched roof and wooden walls, a single isolated house, soft natural daylight, even lighting, consistent muted natural colors, sage green grass, earthy browns",
+      "sometile, 16-bit pixel art, flat color shading, hard pixel edges, limited color palette, top-down rpg terrain, seamless, open grass meadow, a single stone house with a red tiled roof and a chimney, a single isolated house, soft natural daylight, even lighting, consistent muted natural colors, sage green grass, earthy browns",
+      "sometile, 16-bit pixel art, flat color shading, hard pixel edges, limited color palette, top-down rpg terrain, seamless, open grass meadow with tiny white flowers, a small stone cottage with a red roof, a single isolated house, soft natural daylight, even lighting, consistent muted natural colors, sage green grass, earthy browns",
+      "sometile, 16-bit pixel art, flat color shading, hard pixel edges, limited color palette, top-down rpg terrain, seamless, open grass meadow with small bushes and stones, a wooden house with a shingle roof, a single isolated house, soft natural daylight, even lighting, consistent muted natural colors, sage green grass, earthy browns"
+    ]
+  },
+  "versions": {
+    "python": "3.12.6",
+    "torch": "2.13.0+cu130",
+    "diffusers": "0.42.1",
+    "transformers": "5.22.1",
+    "peft": "0.21.2",
+    "accelerate": "1.15.0",
+    "safetensors": "0.8.0",
+    "Pillow": "13.0.0",
+    "numpy": "2.5.4"
+  },
+  "status": "abgebrochen",
+  "classes": {
+    "wiese": {
+      "schon_da": 670,
+      "erzeugt": 56,
+      "sekunden": 543
+    },
+    "wald": {
+      "schon_da": 0,
+      "erzeugt": 0,
+      "sekunden": 0
+    },
+    "feld": {
+      "schon_da": 0,
+      "erzeugt": 0,
+      "sekunden": 0
+    },
+    "haus": {
+      "schon_da": 0,
+      "erzeugt": 0,
+      "sekunden": 0
+    }
+  },
+  "end": "2026-12-08T15:54:14"
+}

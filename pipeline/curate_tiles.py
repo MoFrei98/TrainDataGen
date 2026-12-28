@@ -9,14 +9,12 @@ F:\\ML\\train_data_gen).
 
 1) Contact-Sheets erzeugen (ein großes, durchnummeriertes Rasterbild pro Klasse).
    Standard sind die fertigen 64-px-Waben, damit man sieht, was die Maske abschneidet:
-     python curate_tiles.py sheet
+     python pipeline/curate_tiles.py sheet
 
    -> erzeugt contact_sheets/<klasse>_contact.png und contact_sheets/<klasse>_index.txt
       (Index-Nummer -> Dateiname)
 
-2) Dir die Contact-Sheets ansehen (z.B. mit SendUserFile an dich selbst schicken
-   lassen, oder direkt im Dateibrowser öffnen) und im Datenordner eine
-   rejects.txt anlegen, eine Zeile pro auszusortierendem Bild:
+2) Contact-Sheets ansehen und im Datenordner eine rejects.txt anlegen, eine Zeile pro auszusortierendem Bild:
      wald 3
      wald 17
      haus 0
@@ -26,7 +24,7 @@ F:\\ML\\train_data_gen).
 3) Rejects anwenden (verschiebt die Dateien in dataset_64, dataset_128,
    dataset_cropped und dataset_raw nach _rejected/, löscht nichts). Pro Sheet nur
    EINMAL ausführen, danach verschieben sich die Indizes:
-     python curate_tiles.py apply
+     python pipeline/curate_tiles.py apply
 
    Verschoben wird nach Dateinamen. Mit Ausschnitten (crop_cells.py) trifft das den
    Ausschnitt in dataset_cropped, das Rohbild in dataset_raw bleibt liegen.

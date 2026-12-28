@@ -13,14 +13,13 @@ SD-1.5-LoRA den Output von SD 1.5 selbst reproduzieren kann – was die
 GAN-Baseline unfair benachteiligen würde, da sie eine für sie völlig fremde
 Verteilung lernen müsste. SDXL als Generator ist ein anderes Modell/Latent-
 Space als das SD-1.5-Finetuning-Ziel, was dieses Zirkularitätsproblem deutlich
-abschwächt (aber nicht vollständig beseitigt – das gehört als bewusste
-Design-Entscheidung + Limitation ins Methodik-Kapitel, siehe README.md).
+abschwächt, aber nicht vollständig beseitigt (siehe docs/designentscheidungen.md).
 
-Dieses Skript läuft lokal auf deiner Maschine (RTX 5070 Ti), NICHT in der
-Cloud-Sandbox. Setup siehe README.md.
+Braucht eine CUDA-GPU (entwickelt auf einer RTX 5070 Ti). Setup siehe
+docs/anleitung.md.
 
-Erwartete Modelle (manuell von Civitai herunterladen, Lizenzbedingungen
-beachten und in der Thesis dokumentieren):
+Erwartete Modelle (manuell von Civitai herunterladen, Lizenzen siehe
+docs/lizenzen.md):
   - Checkpoint: eine SDXL-Basis, z.B. Juggernaut XL (civitai.com/models/133005)
   - LoRA:      "SomeTile Tile-set" (civitai.com/models/1260880/sometile-tile-set)
                Trigger-Wort: "sometile"

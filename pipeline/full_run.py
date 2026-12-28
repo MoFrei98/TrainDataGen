@@ -8,10 +8,10 @@ im Probelauf getestet wurden. Ausgabe wie im Notebook: <WORK_DIR>/dataset_raw/<k
 Start ein Protokoll generation_params_<Zeit>.json.
 
 Aufruf im Projektordner (vorher den Notebook-Kernel beenden, sonst ist der Grafikspeicher belegt):
-    .venv\\Scripts\\python.exe full_run.py --dry-run      nur den Plan zeigen: Seeds, schon fertig, Restzeit
-    .venv\\Scripts\\python.exe full_run.py                starten oder fortsetzen
-    .venv\\Scripts\\python.exe full_run.py --only wald    nur bestimmte Klassen (die Seeds bleiben gleich)
-    .venv\\Scripts\\python.exe full_run.py --only wald --count 50
+    .venv\\Scripts\\python.exe pipeline\\full_run.py --dry-run      nur den Plan zeigen: Seeds, schon fertig, Restzeit
+    .venv\\Scripts\\python.exe pipeline\\full_run.py                starten oder fortsetzen
+    .venv\\Scripts\\python.exe pipeline\\full_run.py --only wald    nur bestimmte Klassen (die Seeds bleiben gleich)
+    .venv\\Scripts\\python.exe pipeline\\full_run.py --only wald --count 50
                                                         nur die ersten 50 Wald-Bilder (dieselben Seeds wie im
                                                         vollen Lauf, vorhandene zählen mit)
 
@@ -240,7 +240,7 @@ def main(argv=None, pipe=None) -> int:
     if pipe is None:
         import torch
         if not torch.cuda.is_available():
-            raise SystemExit("Keine CUDA-GPU gefunden (CPU-Version von torch?). Siehe README, Installation.")
+            raise SystemExit("Keine CUDA-GPU gefunden (CPU-Version von torch?). Siehe docs/anleitung.md, Installation.")
         mem = gpu_memory_gb()
         if mem is None:
             print("WARNUNG: nvidia-smi nicht gefunden, freier Grafikspeicher ungeprüft.")
